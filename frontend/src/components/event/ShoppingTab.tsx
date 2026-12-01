@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Search, Store, ShoppingBasket } from 'lucide-react'
+import { Printer, Search, Share2, Store, ShoppingBasket } from 'lucide-react'
 import EmptyState from '../ui/EmptyState'
 import { api } from '../../lib/api'
 import { useLive } from '../../context/LiveContext'
 import { displayName } from '../../lib/types'
 import type { Event, EventParticipant, ShoppingLine, SiteConfig } from '../../lib/types'
+import ShoppingPrint from './ShoppingPrint'
+import { useShoppingShare } from '../../lib/useShoppingShare'
 import { daySegments, isDaySegmentBought, remainingQty, toggleDaySegment } from '../../lib/shopping'
 
 const STANDARD = ['Drive', 'Station']
@@ -22,6 +24,17 @@ export default function ShoppingTab({ event }: { event: Event }) {
   const [search, setSearch] = useState('')
   const [aiEnabled, setAiEnabled] = useState(false)
   const participants = (event.participants ?? []).filter((p) => p.user)
+  const [printing, setPrinting] = useState(false)
+  const { share, labels, userName, name, dates } = useShoppingShare(event, lines, participants, byAisle && sortMode === 'category')
+
+  useEffect(() => {
+    if (!printing) return
+    const done = () => { document.body.classList.remove('printing-shopping'); setPrinting(false) }
+    document.body.classList.add('printing-shopping')
+    window.addEventListener('afterprint', done, { once: true })
+    const h = window.setTimeout(() => window.print(), 50)
+    return () => { window.clearTimeout(h); window.removeEventListener('afterprint', done); document.body.classList.remove('printing-shopping') }
+  }, [printing])
 
   useEffect(() => { api.get<SiteConfig>('/config').then((c) => setAiEnabled(!!c.aiEnabled)).catch(() => {}) }, [])
 
@@ -113,10 +126,18 @@ export default function ShoppingTab({ event }: { event: Event }) {
 
   return (
     <div className="space-y-5">
+      {printing && (
+        <ShoppingPrint title={t('offlineShare.printTitle', { name })} subtitle={dates} lines={lines}
+          byAisle={byAisle && sortMode === 'category'} labels={labels} userName={userName} />
+      )}
       <div className="card p-4">
         <div className="mb-2 flex items-baseline justify-between gap-3">
           <h2 className="section-title">{t('shopping.title')}</h2>
-          <span className="tnum text-sm font-semibold">{t('eventTabs.shopping.progress', { done: doneCount, total: lines.length })}</span>
+          <div className="flex items-center gap-2">
+            <span className="tnum text-sm font-semibold">{t('eventTabs.shopping.progress', { done: doneCount, total: lines.length })}</span>
+            <button type="button" className="btn-ghost btn-sm" onClick={share}><Share2 size={14} /> {t('offlineShare.share')}</button>
+            <button type="button" className="btn-ghost btn-sm" onClick={() => setPrinting(true)}><Printer size={14} /> {t('offlineShare.print')}</button>
+          </div>
         </div>
         <div className="h-2 overflow-hidden rounded-full bg-sunken" role="progressbar" aria-valuemin={0} aria-valuemax={lines.length} aria-valuenow={doneCount}>
           <div className="h-full rounded-full bg-success transition-[width]" style={{ width: `${pct}%` }} />

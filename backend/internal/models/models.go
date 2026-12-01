@@ -55,11 +55,14 @@ type User struct {
 	IBAN              string     `json:"iban"`
 	// IBANVisibility controls who may see this user's IBAN: "public" (everyone),
 	// "selected" (an explicit grant list) or "request" (granted on accepted ask).
-	IBANVisibility   string     `gorm:"column:iban_visibility;default:'request'" json:"ibanVisibility"`
-	ColorblindMode   bool       `gorm:"default:false" json:"colorblindMode"`
-	Language         string     `gorm:"default:'fr'" json:"language"`
-	ResetToken       string     `gorm:"index" json:"-"`
-	ResetTokenExpiry *time.Time `json:"-"`
+	IBANVisibility string `gorm:"column:iban_visibility;default:'request'" json:"ibanVisibility"`
+	ColorblindMode bool   `gorm:"default:false" json:"colorblindMode"`
+	Language       string `gorm:"default:'fr'" json:"language"`
+	// Dietary needs shared with fellow participants (menu warnings).
+	Diets            JSONStrings `gorm:"type:jsonb;default:'[]'" json:"diets"`     // vegetarian | vegan | gluten_free | lactose_free | no_pork
+	Allergies        JSONStrings `gorm:"type:jsonb;default:'[]'" json:"allergies"` // free words matched against ingredient names
+	ResetToken       string      `gorm:"index" json:"-"`
+	ResetTokenExpiry *time.Time  `json:"-"`
 	// Impersonating is transient (not stored): set on /me when an admin is
 	// currently impersonating this user.
 	Impersonating bool `gorm:"-" json:"impersonating"`

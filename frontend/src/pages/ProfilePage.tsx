@@ -6,6 +6,7 @@ import type { LucideIcon } from 'lucide-react'
 import { api } from '../lib/api'
 import { useAuth } from '../context/AuthContext'
 import { PALETTES, THEMES } from '../lib/appearance'
+import { DIETS } from '../lib/diets'
 import ImageUpload from '../components/ImageUpload'
 import Field from '../components/ui/Field'
 import { useToast } from '../components/ui/Feedback'
@@ -42,6 +43,8 @@ export default function ProfilePage() {
         colorPalette: form.colorPalette,
         colorblindMode: form.colorblindMode,
         language: form.language,
+        diets: form.diets ?? [],
+        allergies: form.allergies ?? [],
       })
       setUser(updated)
       setSaved(true)
@@ -97,6 +100,15 @@ export default function ProfilePage() {
               </Field>
             </div>
           </div>
+        </Section>
+
+        <Section title={t('diets.section')} hint={t('diets.sectionHint')}>
+          <DietSettings
+            diets={form.diets ?? []}
+            allergies={form.allergies ?? []}
+            onDiets={(v) => set('diets', v)}
+            onAllergies={(v) => set('allergies', v)}
+          />
         </Section>
 
         <Section title={t('profx.sectionAppearance')} hint={t('profx.sectionAppearanceHint')}>
@@ -322,5 +334,70 @@ function IbanVisibilitySettings() {
         <button type="button" className="btn-primary" onClick={save}>{t('profx.saveVisibility')}</button>
       </div>
     </Section>
+  )
+}
+
+function DietSettings({ diets, allergies, onDiets, onAllergies }: {
+  diets: string[]; allergies: string[]; onDiets: (v: string[]) => void; onAllergies: (v: string[]) => void
+}) {
+  const { t } = useTranslation()
+  const [draft, setDraft] = useState('')
+  function addAllergy() {
+    const w = draft.trim()
+    if (w && !allergies.some((a) => a.toLowerCase() === w.toLowerCase())) onAllergies([...allergies, w])
+    setDraft('')
+  }
+  return (
+    <div className="space-y-5">
+      <fieldset>
+        <legend className="label">{t('diets.dietsLabel')}</legend>
+        <div className="flex flex-wrap gap-2">
+          {DIETS.map((d) => {
+            const on = diets.includes(d)
+            return (
+              <button
+                key={d}
+                type="button"
+                aria-pressed={on}
+                onClick={() => onDiets(on ? diets.filter((x) => x !== d) : [...diets, d])}
+                className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-full border px-3.5 text-sm font-semibold transition-colors ${
+                  on ? 'border-brand bg-brand text-brand-fg' : 'border-border bg-card text-fg hover:border-brand/50'
+                }`}
+              >
+                {on && <Check size={15} />}
+                {t(`diets.${d}`)}
+              </button>
+            )
+          })}
+        </div>
+      </fieldset>
+      <Field label={t('diets.allergiesLabel')} hint={t('diets.allergiesHint')}>
+        <input
+          className="input"
+          value={draft}
+          placeholder={t('diets.allergiesPlaceholder')}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); addAllergy() } }}
+          onBlur={addAllergy}
+        />
+      </Field>
+      {allergies.length > 0 && (
+        <ul className="flex flex-wrap gap-2">
+          {allergies.map((a) => (
+            <li key={a} className="chip gap-1 pr-1">
+              {a}
+              <button
+                type="button"
+                className="flex h-7 w-7 items-center justify-center rounded-full text-muted hover:bg-sunken hover:text-danger"
+                aria-label={t('diets.removeAllergy', { name: a })}
+                onClick={() => onAllergies(allergies.filter((x) => x !== a))}
+              >
+                <X size={14} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   )
 }

@@ -289,14 +289,14 @@ function CustomQtyCell({
     // flex) or any fixed Tailwind width (leaves a gap for short numbers).
     <div className={`input relative flex w-full items-center gap-0.5 pl-3 pr-9 ${compact ? 'input-sm text-xs' : ''}`}>
       <input
-        type="number" step="0.1" disabled={!mine} autoFocus={mine}
+        type="number" step="0.1" disabled={!mine} autoFocus={mine && !value}
         style={{ width: `${Math.max(1, text.length)}ch` }}
         className="tnum shrink-0 grow-0 border-none bg-transparent p-0 text-left focus:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
         value={text}
         placeholder={t('matrix.custom')}
         onFocus={() => setFocused(true)}
         onChange={(e) => setText(e.target.value)}
-        onBlur={(e) => { setFocused(false); onSave(+e.target.value || 0) }}
+        onBlur={(e) => { setFocused(false); const v = +e.target.value || 0; if (v !== (value ?? 0)) onSave(v) }}
         onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }}
       />
       {!focused && <span className="shrink-0 truncate">{art.unit}/j</span>}

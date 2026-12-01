@@ -172,6 +172,7 @@ func (s *Server) Router() http.Handler {
 				r.Post("/users/{id}/promote-collaborator", s.handlePromoteCollaborator)
 
 				r.Post("/events", s.handleCreateEvent)
+				r.Post("/events/{eventID}/duplicate", s.handleDuplicateEvent)
 				r.Patch("/events/{eventID}", s.handleUpdateEvent)
 				r.Delete("/events/{eventID}", s.handleDeleteEvent)
 				r.Post("/events/{eventID}/participants", s.handleAddParticipant)

@@ -1,7 +1,7 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { ArrowLeft, CalendarDays, Check, ChefHat, ChevronRight, Eye, EyeOff, ListPlus, LogOut, Plus, Search, ShoppingCart, SlidersHorizontal, Store, Tent, Trash2, Users } from 'lucide-react'
+import { ArrowLeft, CalendarDays, Check, ChefHat, ChevronRight, Eye, EyeOff, ListPlus, LogOut, Plus, Search, Share2, ShoppingCart, SlidersHorizontal, Store, Tent, Trash2, Users, WifiOff } from 'lucide-react'
 import { api, ApiError, resolveAsset } from '../lib/api'
 import { useAuth } from '../context/AuthContext'
 import { useLive } from '../context/LiveContext'
@@ -15,6 +15,8 @@ import Field from '../components/ui/Field'
 import Menu from '../components/ui/Menu'
 import EmptyState from '../components/ui/EmptyState'
 import { useDialog, useToast } from '../components/ui/Feedback'
+import { cachedGet, clearOfflineCache, isNetworkError, newTempId, offlineWrite, overlayAdhoc, overlayShopping, useOfflineStatus, useOfflineSync, writeCache } from '../lib/offline'
+import { useShoppingShare } from '../lib/useShoppingShare'
 
 const STANDARD = ['Drive', 'Station']
 
@@ -28,13 +30,39 @@ const chipOff = 'border-border bg-card text-fg'
 // Focused mobile experience (PWA start page): sign in → pick an event → only
 // the shopping list of that event.
 export default function MobileShoppingPage() {
-  const { user, loading, logout } = useAuth()
+  const { t } = useTranslation()
+  const { toast } = useToast()
+  const { user, loading, logout: authLogout, setUser } = useAuth()
   const [eventId, setEventId] = useState<string | null>(null)
+  const [syncTick, setSyncTick] = useState(0)
+
+  // Offline start: /me fails on network error, so fall back to the last copy.
+  useEffect(() => { if (user) writeCache('/me', user) }, [user])
+  useEffect(() => {
+    if (loading || user) return
+    cachedGet<User>('/me').then(setUser).catch(() => {})
+  }, [loading, user, setUser])
+
+  useOfflineSync(!!user, (r) => {
+    for (const message of r.rejected) toast(t('offlineShare.syncRejected', { message }))
+    if (r.sent > 0 && r.remaining === 0) toast(t('offlineShare.synced'))
+    setSyncTick((n) => n + 1)
+  })
+
+  async function logout() {
+    if (!navigator.onLine) { toast(t('offlineShare.needsNetwork')); return }
+    try {
+      await authLogout()
+      clearOfflineCache()
+    } catch {
+      toast(t('offlineShare.actionFailed'))
+    }
+  }
 
   if (loading) return <div className="grid min-h-screen place-items-center text-lg text-muted">…</div>
   if (!user) return <MobileLogin />
   if (!eventId) return <EventPicker onPick={setEventId} onLogout={logout} />
-  return <MobileShopping eventId={eventId} onBack={() => setEventId(null)} onLogout={logout} />
+  return <MobileShopping eventId={eventId} syncTick={syncTick} onBack={() => setEventId(null)} onLogout={logout} />
 }
 
 function MobileLogin() {
@@ -83,6 +111,24 @@ function MobileLogin() {
   )
 }
 
+function OfflineBanner() {
+  const { t } = useTranslation()
+  const { offline } = useOfflineStatus()
+  if (!offline) return null
+  return (
+    <div role="status" className="flex items-center justify-center gap-2 bg-sunken px-4 py-2 text-center text-sm font-semibold text-muted" style={{ paddingTop: 'calc(0.5rem + env(safe-area-inset-top))' }}>
+      <WifiOff size={16} className="shrink-0" /> <span>{t('offlineShare.offlineBanner')}</span>
+    </div>
+  )
+}
+
+function PendingPill() {
+  const { t } = useTranslation()
+  const { pending } = useOfflineStatus()
+  if (pending === 0) return null
+  return <span className="chip tnum shrink-0 border-accent text-accent" role="status">{t('offlineShare.pending', { count: pending })}</span>
+}
+
 function MobileHeader({ title, onLogout }: { title: string; onLogout: () => void }) {
   const { t } = useTranslation()
   return (
@@ -93,6 +139,7 @@ function MobileHeader({ title, onLogout }: { title: string; onLogout: () => void
           <span className="truncate">{title}</span>
         </div>
         <div className="flex shrink-0 items-center gap-1">
+          <PendingPill />
           <IbanRequestsBell />
           <button onClick={onLogout} className="btn-icon hover:text-danger" aria-label={t('mobile.logout')} title={t('mobile.logout')}><LogOut size={20} /></button>
         </div>
@@ -105,10 +152,11 @@ function EventPicker({ onPick, onLogout }: { onPick: (id: string) => void; onLog
   const { t } = useTranslation()
   const [events, setEvents] = useState<Event[]>([])
   const [loaded, setLoaded] = useState(false)
-  useEffect(() => { api.get<Event[]>('/events').then((e) => { setEvents(e); setLoaded(true) }) }, [])
+  useEffect(() => { cachedGet<Event[]>('/events').then((e) => { setEvents(e); setLoaded(true) }).catch(() => setLoaded(true)) }, [])
 
   return (
     <div className="min-h-screen" style={SAFE_X}>
+      <OfflineBanner />
       <MobileHeader title="CampMenu" onLogout={onLogout} />
       <main className={`${COLUMN} px-4 py-6`} style={{ paddingBottom: 'calc(1.5rem + env(safe-area-inset-bottom))' }}>
         <h1 className="page-title mb-4">{t('mobile.chooseEvent')}</h1>
@@ -142,8 +190,9 @@ type ShoppingPatch = Partial<ShoppingLine> & { clearBroughtBy?: boolean }
 type SortMode = 'category' | 'day' | 'alpha' | 'list'
 type GroupItem = { line: ShoppingLine; qty: number; dayKey?: string }
 
-function MobileShopping({ eventId, onBack, onLogout }: { eventId: string; onBack: () => void; onLogout: () => void }) {
+function MobileShopping({ eventId, syncTick, onBack, onLogout }: { eventId: string; syncTick: number; onBack: () => void; onLogout: () => void }) {
   const { t, i18n } = useTranslation()
+  const { toast } = useToast()
   const [event, setEvent] = useState<Event | null>(null)
   const [lines, setLines] = useState<ShoppingLine[]>([])
   const [tab, setTab] = useState<'courses' | 'lists' | 'participants' | 'recipes'>('courses')
@@ -156,18 +205,22 @@ function MobileShopping({ eventId, onBack, onLogout }: { eventId: string; onBack
   const [sortMode, setSortMode] = useState<SortMode>('category')
   const [search, setSearch] = useState('')
   const [aiEnabled, setAiEnabled] = useState(false)
-  useEffect(() => { api.get<{ aiEnabled?: boolean }>('/config').then((c) => setAiEnabled(!!c.aiEnabled)).catch(() => {}) }, [])
+  useEffect(() => { cachedGet<{ aiEnabled?: boolean }>('/config').then((c) => setAiEnabled(!!c.aiEnabled)).catch(() => {}) }, [])
 
   async function loadEvent() {
-    const res = await api.get<{ event: Event }>(`/events/${eventId}`)
-    setEvent(res.event)
+    try {
+      const res = await cachedGet<{ event: Event }>(`/events/${eventId}`)
+      setEvent(res.event)
+    } catch { /* offline without a cached copy */ }
   }
   async function loadLines() {
-    const res = await api.get<ShoppingLine[]>(`/events/${eventId}/shopping`)
-    res.sort((a, b) => Number(a.bought) - Number(b.bought) || a.name.localeCompare(b.name))
-    setLines(res)
+    try {
+      const res = overlayShopping(eventId, await cachedGet<ShoppingLine[]>(`/events/${eventId}/shopping`))
+      res.sort((a, b) => Number(a.bought) - Number(b.bought) || a.name.localeCompare(b.name))
+      setLines(res)
+    } catch { /* offline without a cached copy */ }
   }
-  useEffect(() => { loadEvent(); loadLines() }, [eventId])
+  useEffect(() => { loadEvent(); loadLines() }, [eventId, syncTick])
   useLive(loadLines)
 
   async function update(line: ShoppingLine, patch: ShoppingPatch) {
@@ -177,9 +230,14 @@ function MobileShopping({ eventId, onBack, onLogout }: { eventId: string; onBack
       if (patch.boughtQuantity !== undefined) m.bought = l.quantity > 0 && patch.boughtQuantity >= l.quantity
       return m
     }))
-    await api.patch(`/events/${eventId}/shopping`, {
-      section: line.section, name: line.name, unit: line.unit, ingredientId: line.ingredientId ?? null, ...patch,
-    })
+    try {
+      await offlineWrite('PATCH', `/events/${eventId}/shopping`, {
+        section: line.section, name: line.name, unit: line.unit, ingredientId: line.ingredientId ?? null, ...patch,
+      })
+    } catch (e) {
+      toast(e instanceof Error ? e.message : t('offlineShare.actionFailed'))
+      loadLines()
+    }
   }
 
   const participants = (event?.participants ?? []).filter((p) => p.user)
@@ -261,6 +319,7 @@ function MobileShopping({ eventId, onBack, onLogout }: { eventId: string; onBack
     return [...map.entries()].sort((a, b) => (a[0] === '' ? -1 : b[0] === '' ? 1 : a[0].localeCompare(b[0])))
   }, [filtered, sortMode, byAisle, t, i18n.language, event?.startDate])
 
+  const { share } = useShoppingShare(event, lines, participants, aiEnabled && sortMode === 'category' && byAisle)
   const boughtCount = lines.filter((l) => l.bought).length
   const activeFilters = (hideBought ? 1 : 0) + hiddenSections.size + (broughtBy ? 1 : 0) + (listFilter ? 1 : 0)
 
@@ -281,6 +340,7 @@ function MobileShopping({ eventId, onBack, onLogout }: { eventId: string; onBack
 
   return (
     <div className="min-h-screen" style={{ ...SAFE_X, paddingBottom: 'calc(5rem + env(safe-area-inset-bottom))' }}>
+      <OfflineBanner />
       <header className="sticky top-0 z-20 border-b border-border bg-card/95 backdrop-blur" style={{ paddingTop: 'env(safe-area-inset-top)' }}>
         <div className={`${COLUMN} flex h-14 items-center justify-between gap-1 pl-2 pr-3`}>
           <div className="flex min-w-0 items-center gap-1">
@@ -288,6 +348,10 @@ function MobileShopping({ eventId, onBack, onLogout }: { eventId: string; onBack
             <h1 className="truncate font-display text-lg font-bold">{event?.name ?? t('shopping.title')}</h1>
           </div>
           <div className="flex shrink-0 items-center gap-1">
+            <PendingPill />
+            {tab === 'courses' && lines.length > 0 && (
+              <button onClick={share} className="btn-icon" aria-label={t('offlineShare.share')} title={t('offlineShare.share')}><Share2 size={20} /></button>
+            )}
             <IbanRequestsBell />
             <button onClick={onLogout} className="btn-icon hover:text-danger" aria-label={t('mobile.logout')} title={t('mobile.logout')}><LogOut size={20} /></button>
           </div>
@@ -309,7 +373,7 @@ function MobileShopping({ eventId, onBack, onLogout }: { eventId: string; onBack
         {tab === 'recipes' ? (
           <MobileRecipes />
         ) : tab === 'lists' ? (
-          <MobileAdhocLists eventId={eventId} onChanged={loadLines} />
+          <MobileAdhocLists eventId={eventId} syncTick={syncTick} onChanged={loadLines} />
         ) : tab === 'participants' ? (
           <MobileParticipants participants={participants} />
         ) : (
@@ -433,7 +497,7 @@ function MobileShopping({ eventId, onBack, onLogout }: { eventId: string; onBack
 // flow straight into the shopping list and are never subject to votes.
 type AdhocList = EventTab & { articles?: TabArticle[] }
 
-function MobileAdhocLists({ eventId, onChanged }: { eventId: string; onChanged: () => void }) {
+function MobileAdhocLists({ eventId, syncTick, onChanged }: { eventId: string; syncTick: number; onChanged: () => void }) {
   const { t } = useTranslation()
   const { confirm } = useDialog()
   const { toast } = useToast()
@@ -441,28 +505,40 @@ function MobileAdhocLists({ eventId, onChanged }: { eventId: string; onChanged: 
   const [units, setUnits] = useState<string[]>([])
   const [loading, setLoading] = useState(true)
   const [newName, setNewName] = useState('')
+  const { offline } = useOfflineStatus()
 
   async function load() {
-    const res = await api.get<AdhocList[]>(`/events/${eventId}/adhoc-lists`)
-    setLists(res)
+    try {
+      setLists(overlayAdhoc(await cachedGet<AdhocList[]>(`/events/${eventId}/adhoc-lists`)))
+    } catch { /* offline without a cached copy */ }
     setLoading(false)
   }
-  useEffect(() => { load() }, [eventId])
-  useEffect(() => { api.get<{ name: string }[]>('/units').then((u) => setUnits(u.map((x) => x.name))).catch(() => {}) }, [])
+  useEffect(() => { load() }, [eventId, syncTick])
+  useEffect(() => { cachedGet<{ name: string }[]>('/units').then((u) => setUnits(u.map((x) => x.name))).catch(() => {}) }, [])
 
   async function createList(e: FormEvent) {
     e.preventDefault()
     const name = newName.trim()
     if (!name) return
+    try {
+      await api.post(`/events/${eventId}/adhoc-lists`, { name })
+    } catch (err) {
+      toast(isNetworkError(err) ? t('offlineShare.needsNetwork') : (err as Error).message)
+      return
+    }
     setNewName('')
-    await api.post(`/events/${eventId}/adhoc-lists`, { name })
     await load()
     toast(t('mobile.listAdded'))
   }
   async function deleteList(l: AdhocList) {
     const ok = await confirm({ title: t('mobile.deleteList'), message: t('mobile.adhocDeleteList'), confirmLabel: t('mobile.deleteListConfirm'), danger: true })
     if (!ok) return
-    await api.del(`/adhoc-lists/${l.id}`)
+    try {
+      await api.del(`/adhoc-lists/${l.id}`)
+    } catch (err) {
+      toast(isNetworkError(err) ? t('offlineShare.needsNetwork') : (err as Error).message)
+      return
+    }
     await load()
     onChanged()
     toast(t('mobile.listDeleted'))
@@ -483,7 +559,7 @@ function MobileAdhocLists({ eventId, onChanged }: { eventId: string; onChanged: 
           value={newName}
           onChange={(e) => setNewName(e.target.value)}
         />
-        <button type="submit" disabled={!newName.trim()} className="btn-primary h-12 w-12 px-0" aria-label={t('mobile.addList')} title={t('mobile.addList')}>
+        <button type="submit" disabled={!newName.trim() || offline} className="btn-primary h-12 w-12 px-0" aria-label={t('mobile.addList')} title={offline ? t('offlineShare.needsNetwork') : t('mobile.addList')}>
           <Plus size={22} />
         </button>
       </form>
@@ -491,14 +567,14 @@ function MobileAdhocLists({ eventId, onChanged }: { eventId: string; onChanged: 
         <EmptyState icon={ListPlus} title={t('mobile.adhocEmpty')} />
       ) : (
         lists.map((l) => (
-          <AdhocListCard key={l.id} list={l} onChanged={() => { load(); onChanged() }} onDelete={() => deleteList(l)} />
+          <AdhocListCard key={l.id} list={l} offline={offline} onChanged={() => { load(); onChanged() }} onDelete={() => deleteList(l)} />
         ))
       )}
     </div>
   )
 }
 
-function AdhocListCard({ list, onChanged, onDelete }: { list: AdhocList; onChanged: () => void; onDelete: () => void }) {
+function AdhocListCard({ list, offline, onChanged, onDelete }: { list: AdhocList; offline: boolean; onChanged: () => void; onDelete: () => void }) {
   const { t } = useTranslation()
   const { toast } = useToast()
   const [name, setName] = useState('')
@@ -511,21 +587,29 @@ function AdhocListCard({ list, onChanged, onDelete }: { list: AdhocList; onChang
     const n = name.trim()
     if (!n) return
     setName(''); setQty(''); setUnit('')
-    await api.post(`/adhoc-lists/${list.id}/items`, { name: n, unit: unit.trim(), quantity: parseFloat(qty) || 0 })
-    onChanged()
-    toast(t('mobile.itemAdded'))
+    try {
+      const r = await offlineWrite('POST', `/adhoc-lists/${list.id}/items`, { name: n, unit: unit.trim(), quantity: parseFloat(qty) || 0 }, newTempId())
+      onChanged()
+      toast(r.queued ? t('offlineShare.queuedToast') : t('mobile.itemAdded'))
+    } catch (err) {
+      toast((err as Error).message)
+    }
   }
   async function removeItem(id: string) {
-    await api.del(`/adhoc-items/${id}`)
-    onChanged()
-    toast(t('mobile.itemRemoved'))
+    try {
+      const r = await offlineWrite('DELETE', `/adhoc-items/${id}`)
+      onChanged()
+      toast(r.queued ? t('offlineShare.queuedToast') : t('mobile.itemRemoved'))
+    } catch (err) {
+      toast((err as Error).message)
+    }
   }
 
   return (
     <section className="card p-4">
       <div className="mb-3 flex items-center justify-between gap-2">
         <h2 className="section-title min-w-0 truncate">{list.name}</h2>
-        <Menu label={t('mobile.listActions')} items={[{ label: t('mobile.deleteList'), icon: Trash2, danger: true, onSelect: onDelete }]} />
+        <Menu label={t('mobile.listActions')} items={[{ label: offline ? `${t('mobile.deleteList')} (${t('offlineShare.needsNetwork')})` : t('mobile.deleteList'), icon: Trash2, danger: true, disabled: offline, onSelect: onDelete }]} />
       </div>
       {articles.length > 0 && (
         <ul className="mb-3 space-y-2">
@@ -548,6 +632,7 @@ function AdhocListCard({ list, onChanged, onDelete }: { list: AdhocList; onChang
 // unit. Edits save on blur (PATCH) and refresh the shopping list.
 function AdhocItemRow({ article, onChanged, onRemove }: { article: TabArticle; onChanged: () => void; onRemove: () => void }) {
   const { t } = useTranslation()
+  const { toast } = useToast()
   const [name, setName] = useState(article.name)
   const [qty, setQty] = useState(article.quantity ? String(article.quantity) : '')
   const [unit, setUnit] = useState(article.unit)
@@ -562,7 +647,11 @@ function AdhocItemRow({ article, onChanged, onRemove }: { article: TabArticle; o
     const n = name.trim()
     if (!n) { setName(article.name); return } // name is required; revert empties
     if (n === article.name && (parseFloat(qty) || 0) === article.quantity && unit.trim() === article.unit) return
-    await api.patch(`/adhoc-items/${article.id}`, { name: n, unit: unit.trim(), quantity: parseFloat(qty) || 0 })
+    try {
+      await offlineWrite('PATCH', `/adhoc-items/${article.id}`, { name: n, unit: unit.trim(), quantity: parseFloat(qty) || 0 })
+    } catch (err) {
+      toast((err as Error).message)
+    }
     onChanged()
   }
 
@@ -628,7 +717,7 @@ function MobileRecipes() {
   const [tag, setTag] = useState('')
   const [selected, setSelected] = useState<Recipe | null>(null)
 
-  useEffect(() => { api.get<Recipe[]>('/recipes').then(setRecipes).catch(() => {}) }, [])
+  useEffect(() => { cachedGet<Recipe[]>('/recipes').then(setRecipes).catch(() => {}) }, [])
 
   if (selected) return <MobileRecipeView recipe={selected} onBack={() => setSelected(null)} />
 

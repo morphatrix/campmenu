@@ -12,6 +12,8 @@ import type { Event, Meal, MealRecipe, MealType, Recipe } from '../../lib/types'
 import Modal from '../Modal'
 import EmptyState from '../ui/EmptyState'
 import { useToast } from '../ui/Feedback'
+import DietSummary, { ConflictFlag, eventPeople } from './DietSummary'
+import type { User } from '../../lib/types'
 
 const MEAL_TYPES: MealType[] = ['BREAKFAST', 'LUNCH', 'DINNER', 'APERITIF', 'DESSERT']
 
@@ -158,9 +160,9 @@ function PersonsInput({ mr, placeholder, onCommit }: { mr: MealRecipe; placehold
 }
 
 function Cell({
-  meal, effective, onChange, onAdd, mobile,
+  meal, effective, onChange, onAdd, mobile, people,
 }: {
-  meal: Meal | undefined; effective: number; onChange: () => void; onAdd: (meal: Meal) => void; mobile?: boolean
+  meal: Meal | undefined; effective: number; onChange: () => void; onAdd: (meal: Meal) => void; mobile?: boolean; people: User[]
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: meal ? `meal:${meal.id}` : 'none', disabled: !meal })
   const { t } = useTranslation()
@@ -203,6 +205,7 @@ function Cell({
           <span className="block text-sm font-medium leading-snug [overflow-wrap:anywhere]" title={mr.recipe?.name}>
             {mr.recipe?.name}
           </span>
+          <ConflictFlag recipe={mr.recipe} people={people} />
           <span className="mt-1 flex items-center gap-1.5">
             <PersonsInput mr={mr} placeholder={String(effective)} onCommit={(v) => setWeight(mr.id, v)} />
             <span className="text-xs text-muted">{t('eventTabs.menu.personsShort')}</span>
@@ -250,6 +253,7 @@ export default function MenuGrid({ event, effectiveParticipants }: { event: Even
   const [activeRecipe, setActiveRecipe] = useState<Recipe | null>(null)
   const [picker, setPicker] = useState<Meal | null>(null)
   const days = dayCount(event.startDate, event.endDate)
+  const people = useMemo(() => eventPeople(event), [event])
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }))
 
   async function loadMeals() {
@@ -338,6 +342,7 @@ export default function MenuGrid({ event, effectiveParticipants }: { event: Even
 
   return (
     <DndContext sensors={sensors} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setActiveRecipe(null)}>
+      <DietSummary event={event} />
       {wide ? (
         <div className="grid grid-cols-[250px_1fr] items-start gap-4">
           <aside className="card sticky top-20 p-3">
@@ -366,7 +371,7 @@ export default function MenuGrid({ event, effectiveParticipants }: { event: Even
                       <span className="tnum text-xs text-muted">{lbl.date}</span>
                     </div>
                     {MEAL_TYPES.map((mt) => (
-                      <Cell key={mt} meal={mealAt.get(`${day}:${mt}`)} effective={effectiveParticipants} onChange={loadMeals} onAdd={setPicker} />
+                      <Cell key={mt} meal={mealAt.get(`${day}:${mt}`)} effective={effectiveParticipants} onChange={loadMeals} onAdd={setPicker} people={people} />
                     ))}
                   </Fragment>
                 )
@@ -389,7 +394,7 @@ export default function MenuGrid({ event, effectiveParticipants }: { event: Even
                   {MEAL_TYPES.map((mt) => (
                     <div key={mt} className="grid grid-cols-[84px_minmax(0,1fr)] items-start gap-2">
                       <span className="pt-3 text-sm font-medium text-muted">{t(`meals.${mt}`)}</span>
-                      <Cell meal={mealAt.get(`${day}:${mt}`)} effective={effectiveParticipants} onChange={loadMeals} onAdd={setPicker} mobile />
+                      <Cell meal={mealAt.get(`${day}:${mt}`)} effective={effectiveParticipants} onChange={loadMeals} onAdd={setPicker} people={people} mobile />
                     </div>
                   ))}
                 </div>

@@ -25,7 +25,7 @@ const fr = {
     events: {
       title: 'Événements', create: 'Nouvel événement', name: 'Nom', start: 'Début', end: 'Fin',
       participants: 'Participants', type: 'Type', none: 'Aucun événement pour le moment.', counted: 'Compté dans les quantités', deleteEvent: 'Supprimer l\'événement', leave: 'Quitter',
-      days: '{{count}} jour', days_plural: '{{count}} jours',
+      days_one: '{{count}} jour', days_other: '{{count}} jours',
       edit: "Modifier l'événement", photo: 'Photo de vignette', tabsLabel: 'Onglets à inclure',
       includeMenus: 'Menus', includeBreakfast: 'Petit-déjeuner', includeSlopes: 'Sur les pistes', includeLocations: 'Locations',
       voteWeights: 'Poids des votes (ex. 3,2,1)', delete: 'Supprimer',
@@ -224,7 +224,7 @@ const en = {
     events: {
       title: 'Events', create: 'New event', name: 'Name', start: 'Start', end: 'End',
       participants: 'Participants', type: 'Type', none: 'No events yet.', counted: 'Counted in quantities', deleteEvent: 'Delete event', leave: 'Leave',
-      days: '{{count}} day', days_plural: '{{count}} days',
+      days_one: '{{count}} day', days_other: '{{count}} days',
       edit: 'Edit event', photo: 'Cover photo', tabsLabel: 'Tabs to include',
       includeMenus: 'Menus', includeBreakfast: 'Breakfast', includeSlopes: 'On the slopes', includeLocations: 'Locations',
       voteWeights: 'Vote weights (e.g. 3,2,1)', delete: 'Delete',

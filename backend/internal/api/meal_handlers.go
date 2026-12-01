@@ -30,7 +30,7 @@ func (s *Server) handleListMeals(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var meals []models.Meal
-	s.DB.Preload("Recipes.Recipe").Preload("RawItems").
+	s.DB.Preload("Recipes.Recipe.Ingredients.Ingredient").Preload("RawItems").
 		Where("event_id = ?", eventID).
 		Order("day_index asc, type asc").Find(&meals)
 	writeJSON(w, http.StatusOK, meals)

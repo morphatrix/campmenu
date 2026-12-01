@@ -1,9 +1,15 @@
 // Minimal service worker: enables PWA install + an offline app-shell fallback.
 // API requests (and SSE) are never intercepted; static GETs are network-first
 // with a cache fallback so a stale shell never hides fresh data when online.
-const CACHE = 'campmenu-v1'
+const CACHE = 'campmenu-v2'
 
-self.addEventListener('install', () => self.skipWaiting())
+// The shell is precached so /m (SPA route) can start without network; hashed
+// assets are cached as they are fetched (network-first below).
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches.open(CACHE).then((c) => c.addAll(['/', '/index.html'])).catch(() => {}).then(() => self.skipWaiting()),
+  )
+})
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(

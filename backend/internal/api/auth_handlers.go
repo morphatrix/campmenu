@@ -355,18 +355,20 @@ func (s *Server) handleStopImpersonate(w http.ResponseWriter, r *http.Request) {
 }
 
 type updateProfileReq struct {
-	FirstName      *string    `json:"firstName"`
-	LastName       *string    `json:"lastName"`
-	Nickname       *string    `json:"nickname"`
-	IBAN           *string    `json:"iban"`
-	BirthDate      *time.Time `json:"birthDate"`
-	ShoeSize       *float64   `json:"shoeSize"`
-	Weight         *float64   `json:"weight"`
-	PhotoURL       *string    `json:"photoUrl"`
-	Theme          *string    `json:"theme"`
-	ColorPalette   *string    `json:"colorPalette"`
-	ColorblindMode *bool      `json:"colorblindMode"`
-	Language       *string    `json:"language"`
+	FirstName      *string             `json:"firstName"`
+	LastName       *string             `json:"lastName"`
+	Nickname       *string             `json:"nickname"`
+	IBAN           *string             `json:"iban"`
+	BirthDate      *time.Time          `json:"birthDate"`
+	ShoeSize       *float64            `json:"shoeSize"`
+	Weight         *float64            `json:"weight"`
+	PhotoURL       *string             `json:"photoUrl"`
+	Theme          *string             `json:"theme"`
+	ColorPalette   *string             `json:"colorPalette"`
+	ColorblindMode *bool               `json:"colorblindMode"`
+	Language       *string             `json:"language"`
+	Diets          *models.JSONStrings `json:"diets"`
+	Allergies      *models.JSONStrings `json:"allergies"`
 }
 
 // handleUpdateMe lets a user edit only their own profile/preferences.
@@ -412,6 +414,12 @@ func (s *Server) handleUpdateMe(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.Language != nil {
 		updates["language"] = *req.Language
+	}
+	if req.Diets != nil {
+		updates["diets"] = cleanWords(*req.Diets)
+	}
+	if req.Allergies != nil {
+		updates["allergies"] = cleanWords(*req.Allergies)
 	}
 	if len(updates) > 0 {
 		s.DB.Model(&models.User{}).Where("id = ?", userIDFrom(r)).Updates(updates)

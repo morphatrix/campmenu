@@ -108,6 +108,8 @@ type UserExport struct {
 	IBANVisibility   string     `json:"ibanVisibility"`
 	ColorblindMode   bool       `json:"colorblindMode"`
 	Language         string     `json:"language"`
+	Diets            []string   `json:"diets,omitempty"`
+	Allergies        []string   `json:"allergies,omitempty"`
 }
 
 type EventExport struct {
@@ -352,6 +354,7 @@ func (s *Server) exportUser(u models.User) UserExport {
 		PhotoURL: u.PhotoURL, PhotoData: data, PhotoContentType: contentType,
 		Theme: u.Theme, ColorPalette: u.ColorPalette, Nickname: u.Nickname, IBAN: u.IBAN,
 		IBANVisibility: u.IBANVisibility, ColorblindMode: u.ColorblindMode, Language: u.Language,
+		Diets: u.Diets, Allergies: u.Allergies,
 	}
 }
 
@@ -758,7 +761,7 @@ func upsertUser(tx *gorm.DB, u UserExport) error {
 		Role: models.Role(u.Role), FirstName: u.FirstName, LastName: u.LastName, BirthDate: u.BirthDate,
 		ShoeSize: u.ShoeSize, Weight: u.Weight, PhotoURL: photoURL, Theme: u.Theme, ColorPalette: u.ColorPalette,
 		Nickname: u.Nickname, IBAN: u.IBAN, IBANVisibility: u.IBANVisibility, ColorblindMode: u.ColorblindMode,
-		Language: u.Language,
+		Language: u.Language, Diets: cleanWords(u.Diets), Allergies: cleanWords(u.Allergies),
 	}
 	var existing models.User
 	if err := tx.Where("LOWER(email) = LOWER(?)", u.Email).First(&existing).Error; err == nil {

@@ -7,12 +7,20 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- Breakfast/slopes grids no longer re-save a custom quantity on blur when it did not change (spurious `PUT …/consumption`).
+- Plural forms ("1 jour / 2 jours", invite use count) use the i18next v21+ `_one`/`_other` suffixes.
+
 ### Changed
 - Complete visual redesign of the frontend (no behaviour or API change): new colour tokens and default "piste blue" palette, self-hosted Bricolage Grotesque + Atkinson Hyperlegible fonts, event header styled as a lift pass, bottom tab bar on mobile, full-screen forms on phones, product lists rebuilt around a quick-add row, clearer quantity modes and mobile-friendly rows. All 13 palettes, dark mode and colorblind mode are kept. Design notes: `docs/superpowers/specs/2026-12-01-refonte-visuelle-design.md`.
 - Native browser `confirm`/`prompt`/`alert` dialogs replaced by in-app dialogs; toasts confirm actions, with undo on some deletions.
 - Number fields in product lists and menu cells now save on blur/Enter instead of on every keystroke.
 
 ### Added
+- Duplicate an event (event ⋯ menu, staff): copies tabs, lists, day-by-day menus and venue details, optionally the participants; votes, consumption, candidate lodgings and purchases are not copied. `POST /api/events/{id}/duplicate`.
+- Diet and allergies in the profile (vegetarian, vegan, gluten-free, lactose-free, no pork, no alcohol + free allergy words). Shown to fellow participants; the Menus tab lists the group's needs and flags recipes whose ingredient names conflict (heuristic, to double-check). Meals API now includes recipe ingredients.
+- Shopping list: share as plain text (native share sheet or clipboard) and print view with checkboxes.
+- Mobile shopping page (/m) works offline: last data kept on the phone, changes queued and sent when the network is back, offline banner and pending counter.
 - Menus tab: tap "+" in a meal slot to pick a recipe (same call as drag-and-drop), usable on touch screens.
 - Tab bar: move tabs left/right from the tab menu (same reorder call as drag-and-drop).
 - Admin export/import: file size shown on selection (import) and after generation (export), with a warning if it exceeds the configured limit.

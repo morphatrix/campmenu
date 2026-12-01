@@ -36,6 +36,8 @@ export interface User {
   colorPalette: string
   colorblindMode: boolean
   language: string
+  diets?: string[]
+  allergies?: string[]
   impersonating?: boolean
 }
 

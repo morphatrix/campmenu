@@ -1,7 +1,7 @@
 import { ReactNode, useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { Info, Pencil, LogOut, Users, CalendarDays } from 'lucide-react'
+import { Info, Pencil, LogOut, Users, CalendarDays, Copy } from 'lucide-react'
 import { api, resolveAsset } from '../lib/api'
 import { useLive } from '../context/LiveContext'
 import { useAuth } from '../context/AuthContext'
@@ -19,6 +19,7 @@ import ParticipantsPanel from '../components/event/ParticipantsPanel'
 import ParticipantsReadOnly from '../components/event/ParticipantsReadOnly'
 import EditEventModal from '../components/event/EditEventModal'
 import VenueInfoModal, { hasVenueInfo } from '../components/event/VenueInfoModal'
+import DuplicateEventModal from '../components/event/DuplicateEventModal'
 
 interface EventResponse {
   event: Event
@@ -36,6 +37,7 @@ export default function EventDetailPage() {
   const [activeTab, setActiveTab] = useState<string>('')
   const [editing, setEditing] = useState(false)
   const [showVenue, setShowVenue] = useState(false)
+  const [duplicating, setDuplicating] = useState(false)
 
   const load = useCallback(async () => {
     const res = await api.get<EventResponse>(`/events/${id}`)
@@ -72,6 +74,7 @@ export default function EventDetailPage() {
             <Menu
               items={[
                 ...(hasVenueInfo(event) ? [{ label: t('venue.button'), icon: Info, onSelect: () => setShowVenue(true) }] : []),
+                ...(isAdmin ? [{ label: t('dup.action'), icon: Copy, onSelect: () => setDuplicating(true) }] : []),
                 { label: t('evs.leave'), icon: LogOut, onSelect: () => { setActive(null); navigate('/') } },
               ]}
             />
@@ -99,6 +102,7 @@ export default function EventDetailPage() {
 
       {editing && <EditEventModal event={event} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); load() }} onDeleted={() => navigate('/')} />}
       {showVenue && <VenueInfoModal event={event} onClose={() => setShowVenue(false)} />}
+      {duplicating && <DuplicateEventModal event={event} onClose={() => setDuplicating(false)} />}
     </div>
   )
 }

@@ -9,6 +9,7 @@ import UserInfoModal from '../UserInfoModal'
 import Menu from '../ui/Menu'
 import { useToast } from '../ui/Feedback'
 import { ParticipantsToggle } from './ParticipantsReadOnly'
+import { DietBadges } from './DietSummary'
 
 export default function ParticipantsPanel({ event, onChange }: { event: Event; onChange: () => void }) {
   const { t } = useTranslation()
@@ -52,7 +53,10 @@ export default function ParticipantsPanel({ event, onChange }: { event: Event; o
                 <li key={p.id} className="flex min-h-[48px] items-center gap-3 py-1 text-sm">
                   <button className="flex min-w-0 flex-1 items-center gap-3 text-left" onClick={() => p.user && setInfo(p.user)}>
                     <Avatar user={p.user} size={30} />
-                    <span className="truncate font-medium">{displayName(p.user)}</span>
+                    <span className="min-w-0">
+                      <span className="block truncate font-medium">{displayName(p.user)}</span>
+                      <DietBadges user={p.user} className="mt-0.5" />
+                    </span>
                   </button>
                   <label className="flex min-h-[40px] shrink-0 items-center gap-1.5 text-xs text-muted" title={t('events.counted')}>
                     <input
