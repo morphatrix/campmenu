@@ -38,21 +38,21 @@ func (r Role) IsStaff() bool {
 // User is a participant/account.
 type User struct {
 	Base
-	Email             string     `gorm:"uniqueIndex;not null" json:"email"`
-	PasswordHash      string     `gorm:"not null" json:"-"`
-	EmailConfirmed    bool       `gorm:"not null;default:false" json:"emailConfirmed"`
-	ConfirmationToken string     `gorm:"index" json:"-"`
-	Role              Role       `gorm:"type:text;not null;default:'USER'" json:"role"`
-	FirstName         string     `json:"firstName"`
-	LastName          string     `json:"lastName"`
-	BirthDate         *time.Time `json:"birthDate"`
-	ShoeSize          *float64   `json:"shoeSize"`
-	Weight            *float64   `json:"weight"`
-	PhotoURL          string     `json:"photoUrl"`
-	Theme             string     `gorm:"default:'auto'" json:"theme"`           // light | dark | auto
-	ColorPalette      string     `gorm:"default:'default'" json:"colorPalette"` // default | palette2..4
-	Nickname          string     `json:"nickname"`
-	IBAN              string     `json:"iban"`
+	Email             string          `gorm:"uniqueIndex;not null" json:"email"`
+	PasswordHash      string          `gorm:"not null" json:"-"`
+	EmailConfirmed    bool            `gorm:"not null;default:false" json:"emailConfirmed"`
+	ConfirmationToken string          `gorm:"index" json:"-"`
+	Role              Role            `gorm:"type:text;not null;default:'USER'" json:"role"`
+	FirstName         string          `json:"firstName"`
+	LastName          string          `json:"lastName"`
+	BirthDate         *time.Time      `json:"birthDate"`
+	ShoeSize          *float64        `json:"shoeSize"`
+	Weight            *float64        `json:"weight"`
+	PhotoURL          string          `json:"photoUrl"`
+	Theme             string          `gorm:"default:'auto'" json:"theme"`           // light | dark | auto
+	ColorPalette      string          `gorm:"default:'default'" json:"colorPalette"` // default | palette2..4
+	Nickname          string          `json:"nickname"`
+	IBAN              EncryptedString `gorm:"type:text" json:"iban"`
 	// IBANVisibility controls who may see this user's IBAN: "public" (everyone),
 	// "selected" (an explicit grant list) or "request" (granted on accepted ask).
 	IBANVisibility string `gorm:"column:iban_visibility;default:'request'" json:"ibanVisibility"`

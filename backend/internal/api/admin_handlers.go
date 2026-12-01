@@ -76,7 +76,7 @@ func (s *Server) handleAdminUpdateUser(w http.ResponseWriter, r *http.Request) {
 		updates["nickname"] = *req.Nickname
 	}
 	if req.IBAN != nil {
-		updates["iban"] = *req.IBAN
+		updates["iban"] = models.EncryptedString(*req.IBAN)
 	}
 	if req.Email != nil {
 		updates["email"] = strings.ToLower(strings.TrimSpace(*req.Email))

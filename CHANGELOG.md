@@ -7,6 +7,9 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Security
+- IBANs are encrypted at rest (AES-GCM, `SETTINGS_ENC_KEY`), transparently decrypted by the backend; existing plaintext IBANs are encrypted at startup. Without the key they stay in plaintext as before.
+
 ## [0.3.0] - 2026-12-02
 
 ### Fixed

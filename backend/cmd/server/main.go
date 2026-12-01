@@ -17,6 +17,7 @@ import (
 	"github.com/morphatrix/campmenu/internal/config"
 	"github.com/morphatrix/campmenu/internal/db"
 	"github.com/morphatrix/campmenu/internal/mail"
+	"github.com/morphatrix/campmenu/internal/models"
 	"github.com/morphatrix/campmenu/internal/secrets"
 	"github.com/morphatrix/campmenu/internal/seed"
 	"github.com/morphatrix/campmenu/internal/settings"
@@ -35,6 +36,7 @@ func main() {
 
 	// Cipher for encryption-at-rest of sensitive settings (SMTP/DB password).
 	cipher := secrets.New(cfg.SettingsEncKey)
+	models.FieldCipher = cipher
 
 	// Primary database (from env). It always holds the pointer to an optional
 	// external database configured later from the admin UI.
@@ -64,6 +66,11 @@ func main() {
 	}
 
 	seed.Run(database, cfg)
+	if n, err := models.EncryptLegacyIBANs(database); err != nil {
+		slog.Error("IBAN encryption migration failed", "error", err)
+	} else if n > 0 {
+		slog.Info("encrypted legacy plaintext IBANs", "count", n)
+	}
 
 	// Settings store: DB-backed, seeded from env defaults on first run.
 	store, err := settings.New(database, map[string]string{

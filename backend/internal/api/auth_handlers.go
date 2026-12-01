@@ -389,7 +389,7 @@ func (s *Server) handleUpdateMe(w http.ResponseWriter, r *http.Request) {
 		updates["nickname"] = *req.Nickname
 	}
 	if req.IBAN != nil {
-		updates["iban"] = *req.IBAN
+		updates["iban"] = models.EncryptedString(*req.IBAN)
 	}
 	if req.BirthDate != nil {
 		updates["birth_date"] = *req.BirthDate

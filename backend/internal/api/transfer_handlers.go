@@ -352,7 +352,7 @@ func (s *Server) exportUser(u models.User) UserExport {
 		Role: string(u.Role), FirstName: u.FirstName, LastName: u.LastName,
 		BirthDate: u.BirthDate, ShoeSize: u.ShoeSize, Weight: u.Weight,
 		PhotoURL: u.PhotoURL, PhotoData: data, PhotoContentType: contentType,
-		Theme: u.Theme, ColorPalette: u.ColorPalette, Nickname: u.Nickname, IBAN: u.IBAN,
+		Theme: u.Theme, ColorPalette: u.ColorPalette, Nickname: u.Nickname, IBAN: string(u.IBAN),
 		IBANVisibility: u.IBANVisibility, ColorblindMode: u.ColorblindMode, Language: u.Language,
 		Diets: u.Diets, Allergies: u.Allergies,
 	}
@@ -760,7 +760,7 @@ func upsertUser(tx *gorm.DB, u UserExport) error {
 		Email: u.Email, PasswordHash: u.PasswordHash, EmailConfirmed: u.EmailConfirmed,
 		Role: models.Role(u.Role), FirstName: u.FirstName, LastName: u.LastName, BirthDate: u.BirthDate,
 		ShoeSize: u.ShoeSize, Weight: u.Weight, PhotoURL: photoURL, Theme: u.Theme, ColorPalette: u.ColorPalette,
-		Nickname: u.Nickname, IBAN: u.IBAN, IBANVisibility: u.IBANVisibility, ColorblindMode: u.ColorblindMode,
+		Nickname: u.Nickname, IBAN: models.EncryptedString(u.IBAN), IBANVisibility: u.IBANVisibility, ColorblindMode: u.ColorblindMode,
 		Language: u.Language, Diets: cleanWords(u.Diets), Allergies: cleanWords(u.Allergies),
 	}
 	var existing models.User
