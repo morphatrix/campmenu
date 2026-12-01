@@ -7,6 +7,8 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-02
+
 ### Fixed
 - "⋯" menus are no longer clipped by their card (e.g. the event header): the list now floats above the page and flips up near the bottom of the screen.
 - Breakfast/slopes grids no longer re-save a custom quantity on blur when it did not change (spurious `PUT …/consumption`).
