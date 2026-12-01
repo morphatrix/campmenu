@@ -8,15 +8,20 @@ versioning follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Fixed
+- "⋯" menus are no longer clipped by their card (e.g. the event header): the list now floats above the page and flips up near the bottom of the screen.
 - Breakfast/slopes grids no longer re-save a custom quantity on blur when it did not change (spurious `PUT …/consumption`).
 - Plural forms ("1 jour / 2 jours", invite use count) use the i18next v21+ `_one`/`_other` suffixes.
 
 ### Changed
+- Menus grid: one compact line per recipe (name, people, delete on hover), so several recipes in a slot stay readable; event pages use up to 1600 px wide screens.
 - Complete visual redesign of the frontend (no behaviour or API change): new colour tokens and default "piste blue" palette, self-hosted Bricolage Grotesque + Atkinson Hyperlegible fonts, event header styled as a lift pass, bottom tab bar on mobile, full-screen forms on phones, product lists rebuilt around a quick-add row, clearer quantity modes and mobile-friendly rows. All 13 palettes, dark mode and colorblind mode are kept. Design notes: `docs/superpowers/specs/2026-12-01-refonte-visuelle-design.md`.
 - Native browser `confirm`/`prompt`/`alert` dialogs replaced by in-app dialogs; toasts confirm actions, with undo on some deletions.
 - Number fields in product lists and menu cells now save on blur/Enter instead of on every keystroke.
 
 ### Added
+- Menus tab: hovering a recipe name for 550 ms shows its photo and ingredients (library and grid); hides as soon as the pointer leaves.
+- Event page: "All events" link; the "Events" navigation item returns straight to the selected event (and to the list from that event's page).
+- Profile: save bar that stays in view, shows whether there are unsaved changes, with a discard button.
 - Duplicate an event (event ⋯ menu, staff): copies tabs, lists, day-by-day menus and venue details, optionally the participants; votes, consumption, candidate lodgings and purchases are not copied. `POST /api/events/{id}/duplicate`.
 - Diet and allergies in the profile (vegetarian, vegan, gluten-free, lactose-free, no pork, no alcohol + free allergy words). Shown to fellow participants; the Menus tab lists the group's needs and flags recipes whose ingredient names conflict (heuristic, to double-check). Meals API now includes recipe ingredients.
 - Shopping list: share as plain text (native share sheet or clipboard) and print view with checkboxes.

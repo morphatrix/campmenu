@@ -1,4 +1,5 @@
-import { ReactNode, useEffect, useRef, useState } from 'react'
+import { ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { MoreHorizontal } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -31,11 +32,39 @@ export default function Menu({
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
+  const [pos, setPos] = useState<{ top?: number; bottom?: number; left?: number; right?: number } | null>(null)
+
+  // The list is portalled to <body> with fixed coordinates so no ancestor
+  // with overflow:hidden (cards, the event ticket) can clip it; it flips up
+  // when there is no room below and never leaves the viewport sideways.
+  useLayoutEffect(() => {
+    if (!open || !ref.current) { setPos(null); return }
+    function place() {
+      const r = ref.current!.getBoundingClientRect()
+      const h = menuRef.current?.offsetHeight ?? 0
+      const w = menuRef.current?.offsetWidth ?? 200
+      const vw = window.innerWidth
+      const vh = window.innerHeight
+      const up = placement === 'up' || (r.bottom + 4 + h > vh - 8 && r.top - 8 - h > 0)
+      const p: { top?: number; bottom?: number; left?: number; right?: number } = up ? { bottom: vh - r.top + 6 } : { top: r.bottom + 4 }
+      if (align === 'right') p.right = Math.max(8, Math.min(vw - r.right, vw - w - 8))
+      else p.left = Math.max(8, Math.min(r.left, vw - w - 8))
+      setPos(p)
+    }
+    place()
+    const raf = requestAnimationFrame(place)
+    window.addEventListener('resize', place)
+    window.addEventListener('scroll', place, true)
+    return () => { cancelAnimationFrame(raf); window.removeEventListener('resize', place); window.removeEventListener('scroll', place, true) }
+  }, [open, align, placement])
 
   useEffect(() => {
     if (!open) return
     function onDown(e: MouseEvent | TouchEvent) {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false)
+      const tgt = e.target as Node
+      if (ref.current?.contains(tgt) || menuRef.current?.contains(tgt)) return
+      setOpen(false)
     }
     function onKey(e: KeyboardEvent) {
       if (e.key === 'Escape') setOpen(false)
@@ -63,10 +92,12 @@ export default function Menu({
       >
         {trigger ?? <MoreHorizontal size={18} />}
       </button>
-      {open && (
+      {open && createPortal(
         <div
+          ref={menuRef}
           role="menu"
-          className={`anim-toast absolute z-40 ${placement === 'up' ? 'bottom-full mb-2' : 'top-full mt-1'} min-w-[200px] overflow-hidden rounded-card border border-border bg-card py-1 shadow-float ${align === 'right' ? 'right-0' : 'left-0'}`}
+          style={{ position: 'fixed', ...(pos ?? { top: -9999, left: -9999 }) }}
+          className="anim-toast z-[60] min-w-[200px] max-w-[calc(100vw-16px)] overflow-hidden rounded-card border border-border bg-card py-1 shadow-float"
         >
           {items.map((it) => (
             <button
@@ -81,7 +112,8 @@ export default function Menu({
               {it.label}
             </button>
           ))}
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   )

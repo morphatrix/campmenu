@@ -1,7 +1,7 @@
 import { ReactNode, useCallback, useEffect, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { Info, Pencil, LogOut, Users, CalendarDays, Copy } from 'lucide-react'
+import { Info, Pencil, LogOut, Users, CalendarDays, Copy, ChevronLeft } from 'lucide-react'
 import { api, resolveAsset } from '../lib/api'
 import { useLive } from '../context/LiveContext'
 import { useAuth } from '../context/AuthContext'
@@ -60,6 +60,9 @@ export default function EventDetailPage() {
 
   return (
     <div>
+      <Link to="/" className="mb-3 inline-flex min-h-[32px] items-center gap-1 text-sm font-semibold text-muted hover:text-brand">
+        <ChevronLeft size={16} /> {t('r2.allEvents')}
+      </Link>
       <EventTicket
         event={event}
         people={effectiveParticipants}

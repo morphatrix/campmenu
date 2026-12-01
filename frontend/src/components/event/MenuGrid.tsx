@@ -1,10 +1,9 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   DndContext, DragEndEvent, DragOverlay, DragStartEvent, PointerSensor, useDraggable, useDroppable, useSensor, useSensors,
 } from '@dnd-kit/core'
-import { Trash2, GripVertical, Eye, Plus, Search } from 'lucide-react'
+import { Trash2, GripVertical, Eye, Plus, Search, Users } from 'lucide-react'
 import { api, resolveAsset } from '../../lib/api'
 import { useLive } from '../../context/LiveContext'
 import { COCKTAIL_BASES } from '../../lib/types'
@@ -13,6 +12,7 @@ import Modal from '../Modal'
 import EmptyState from '../ui/EmptyState'
 import { useToast } from '../ui/Feedback'
 import DietSummary, { ConflictFlag, eventPeople } from './DietSummary'
+import RecipeHover from './RecipeHover'
 import type { User } from '../../lib/types'
 
 const MEAL_TYPES: MealType[] = ['BREAKFAST', 'LUNCH', 'DINNER', 'APERITIF', 'DESSERT']
@@ -84,17 +84,6 @@ function RecipeFilters({ f, autoFocus }: { f: Filters; autoFocus?: boolean }) {
 
 function RecipeChip({ recipe }: { recipe: Recipe }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: `recipe:${recipe.id}` })
-  const [photoPos, setPhotoPos] = useState<{ x: number; y: number } | null>(null)
-  const btnRef = useRef<HTMLButtonElement>(null)
-
-  function showPhoto() {
-    const rect = btnRef.current?.getBoundingClientRect()
-    if (rect) setPhotoPos({ x: rect.right + 8, y: rect.top })
-  }
-  function hidePhoto() {
-    setPhotoPos(null)
-  }
-
   return (
     <div
       ref={setNodeRef}
@@ -103,29 +92,8 @@ function RecipeChip({ recipe }: { recipe: Recipe }) {
       className={`relative flex min-h-[36px] cursor-grab touch-none items-center gap-1.5 rounded-field border border-border bg-card px-2 py-1.5 text-sm transition-colors hover:border-brand/50 ${isDragging ? 'opacity-30' : ''}`}
     >
       <GripVertical size={14} className="shrink-0 text-muted" />
-      <span className="min-w-0 flex-1 truncate" title={recipe.name}>{recipe.name}</span>
-      {recipe.photoUrl && (
-        <button
-          ref={btnRef}
-          type="button"
-          aria-label={recipe.name}
-          onPointerDown={(e) => e.stopPropagation()}
-          onMouseEnter={showPhoto}
-          onMouseLeave={hidePhoto}
-          className="shrink-0 text-muted hover:text-brand"
-        >
-          <Eye size={14} />
-        </button>
-      )}
-      {photoPos && recipe.photoUrl && createPortal(
-        <img
-          src={resolveAsset(recipe.photoUrl)}
-          alt=""
-          className="pointer-events-none fixed z-50 h-24 w-24 rounded-card border border-border object-cover shadow-float"
-          style={{ left: photoPos.x, top: photoPos.y }}
-        />,
-        document.body,
-      )}
+      <RecipeHover recipe={recipe} className="min-w-0 flex-1 truncate">{recipe.name}</RecipeHover>
+      {recipe.photoUrl && <Eye size={14} className="shrink-0 text-muted" aria-hidden />}
     </div>
   )
 }
@@ -144,7 +112,7 @@ function PersonsInput({ mr, placeholder, onCommit }: { mr: MealRecipe; placehold
   }
   return (
     <input
-      className="input input-sm tnum w-14 text-right"
+      className="input tnum !h-7 !min-h-0 w-10 shrink-0 !rounded-md !px-1 !py-0 text-center !text-xs"
       type="number"
       min={0}
       value={text}
@@ -167,7 +135,7 @@ function Cell({
   const { setNodeRef, isOver } = useDroppable({ id: meal ? `meal:${meal.id}` : 'none', disabled: !meal })
   const { t } = useTranslation()
   const { toast } = useToast()
-  if (!meal) return <div ref={setNodeRef} className="min-h-[84px] min-w-0 rounded-field bg-sunken/30" />
+  if (!meal) return <div ref={setNodeRef} className="min-h-[64px] min-w-0 rounded-field bg-sunken/30" />
 
   const m = meal
   async function removeRecipe(mr: MealRecipe) {
@@ -198,27 +166,29 @@ function Cell({
           : filled
             ? 'border-border bg-card'
             : 'border-dashed border-border bg-sunken/50'
-      } ${mobile ? 'p-1.5' : 'min-h-[84px] p-1.5'}`}
+      } ${mobile ? 'p-1.5' : 'min-h-[64px] p-1'}`}
     >
       {recipes.map((mr) => (
-        <div key={mr.id} className="mb-1 rounded-field bg-surface px-2 py-1.5 last:mb-0">
-          <span className="block text-sm font-medium leading-snug [overflow-wrap:anywhere]" title={mr.recipe?.name}>
-            {mr.recipe?.name}
-          </span>
-          <ConflictFlag recipe={mr.recipe} people={people} />
-          <span className="mt-1 flex items-center gap-1.5">
+        <div key={mr.id} className="group/row mb-1 flex items-start gap-1 rounded-md bg-surface py-1 pl-2 pr-0.5 last:mb-0">
+          <div className="min-w-0 flex-1 py-0.5">
+            <RecipeHover recipe={mr.recipe} className="line-clamp-2 text-[13px] font-medium leading-tight [overflow-wrap:anywhere]">
+              {mr.recipe?.name}
+            </RecipeHover>
+            <ConflictFlag recipe={mr.recipe} people={people} />
+          </div>
+          <label className="flex shrink-0 items-center gap-0.5 text-muted" title={t('menu.persons')}>
+            <Users size={12} aria-hidden />
             <PersonsInput mr={mr} placeholder={String(effective)} onCommit={(v) => setWeight(mr.id, v)} />
-            <span className="text-xs text-muted">{t('eventTabs.menu.personsShort')}</span>
-            <button
-              type="button"
-              onClick={() => removeRecipe(mr)}
-              className="btn-icon ml-auto h-8 w-8 hover:text-danger"
-              title={t('eventTabs.menu.remove')}
-              aria-label={t('eventTabs.menu.remove')}
-            >
-              <Trash2 size={14} />
-            </button>
-          </span>
+          </label>
+          <button
+            type="button"
+            onClick={() => removeRecipe(mr)}
+            className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted transition hover:bg-sunken hover:text-danger focus-visible:opacity-100 ${mobile ? '' : 'opacity-0 group-hover/row:opacity-100'}`}
+            title={t('eventTabs.menu.remove')}
+            aria-label={t('eventTabs.menu.remove')}
+          >
+            <Trash2 size={14} />
+          </button>
         </div>
       ))}
       <button
@@ -230,7 +200,7 @@ function Cell({
           mobile
             ? `flex w-full items-center justify-center gap-1.5 rounded-field text-sm font-semibold text-brand hover:bg-brand/10 ${filled ? 'mt-1 min-h-[40px]' : 'min-h-[48px]'}`
             : `flex w-full items-center justify-center rounded-field text-muted transition hover:bg-brand/10 hover:text-brand focus-visible:opacity-100 ${
-                filled ? 'mt-1 h-7 opacity-0 group-hover:opacity-100' : 'h-[68px] opacity-0 group-hover:opacity-100'
+                filled ? 'mt-1 h-7 opacity-0 group-hover:opacity-100' : 'h-[54px] opacity-0 group-hover:opacity-100'
               }`
         }
       >
@@ -344,7 +314,7 @@ export default function MenuGrid({ event, effectiveParticipants }: { event: Even
     <DndContext sensors={sensors} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setActiveRecipe(null)}>
       <DietSummary event={event} />
       {wide ? (
-        <div className="grid grid-cols-[250px_1fr] items-start gap-4">
+        <div className="grid grid-cols-[220px_1fr] items-start gap-4 xl:grid-cols-[250px_1fr]">
           <aside className="card sticky top-20 p-3">
             <h3 className="section-title mb-0.5 text-base">{t('eventTabs.menu.library')}</h3>
             <p className="hint mb-3 mt-0">{t('eventTabs.menu.libraryHint')}</p>
@@ -357,7 +327,7 @@ export default function MenuGrid({ event, effectiveParticipants }: { event: Even
 
           <div className="min-w-0">
             {/* One single grid so every column shares the same width (aligned). */}
-            <div className="grid grid-cols-[96px_repeat(5,minmax(0,1fr))] gap-1.5">
+            <div className="grid grid-cols-[80px_repeat(5,minmax(0,1fr))] gap-1.5 xl:grid-cols-[96px_repeat(5,minmax(0,1fr))]">
               <div />
               {MEAL_TYPES.map((mt) => <div key={mt} className="py-1 text-center text-sm font-semibold text-muted">{t(`meals.${mt}`)}</div>)}
               {Array.from({ length: days }).map((_, day) => {

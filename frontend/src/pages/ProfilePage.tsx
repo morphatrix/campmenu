@@ -19,10 +19,12 @@ export default function ProfilePage() {
   const [form, setForm] = useState(() => ({ ...user! }))
   const [, setSaved] = useState(false)
   const [error, setError] = useState('')
+  const [dirty, setDirty] = useState(false)
 
   function set<K extends keyof User>(key: K, value: User[K]) {
     setForm((f) => ({ ...f, [key]: value }))
     setSaved(false)
+    setDirty(true)
   }
 
   async function onSubmit(e: FormEvent) {
@@ -47,7 +49,9 @@ export default function ProfilePage() {
         allergies: form.allergies ?? [],
       })
       setUser(updated)
+      setForm({ ...updated })
       setSaved(true)
+      setDirty(false)
       toast(t('profx.savedToast'))
     } catch (err: any) {
       setError(err?.message ?? t('authx.error'))
@@ -163,9 +167,20 @@ export default function ProfilePage() {
           />
         </Section>
 
-        <div className="flex flex-wrap items-center gap-3">
-          <button className="btn-primary">{t('profile.save')}</button>
-          {error && <span className="field-error !mt-0">{error}</span>}
+        {/* Save bar stays in view while scrolling the long form. */}
+        <div className="sticky bottom-[calc(76px+env(safe-area-inset-bottom))] z-10 md:bottom-4">
+          <div className={`flex flex-wrap items-center gap-3 rounded-card border px-4 py-3 shadow-float transition-colors ${dirty ? 'border-brand/50 bg-card' : 'border-border bg-card/95'}`}>
+            <span className={`flex min-w-0 flex-1 items-center gap-2 text-sm font-semibold ${dirty ? 'text-fg' : 'text-muted'}`}>
+              <span aria-hidden className={`h-2 w-2 shrink-0 rounded-full ${dirty ? 'bg-accent' : 'bg-success'}`} />
+              {error ? <span className="field-error !mt-0">{error}</span> : dirty ? t('r2.unsaved') : t('r2.allSaved')}
+            </span>
+            {dirty && (
+              <button type="button" className="btn-quiet btn-sm" onClick={() => { setForm({ ...user! }); setDirty(false); setError('') }}>
+                {t('r2.discard')}
+              </button>
+            )}
+            <button className="btn-primary" disabled={!dirty}>{t('profile.save')}</button>
+          </div>
         </div>
       </form>
 
