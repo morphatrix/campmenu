@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
-import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { CalendarDays, BookOpen, Martini, ListChecks, User as UserIcon, Shield, LogOut, Tent, X } from 'lucide-react'
+import { CalendarDays, BookOpen, Martini, ListChecks, User as UserIcon, Shield, LogOut, Tent, X, Menu as MenuIcon, ChevronLeft } from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
 import { api, resolveAsset } from '../lib/api'
 import { useAuth } from '../context/AuthContext'
 import { useActiveEvent } from '../context/ActiveEventContext'
@@ -9,12 +10,17 @@ import { displayName, isAdmin, isStaff } from '../lib/types'
 import type { SiteConfig } from '../lib/types'
 import IbanRequestsBell from './IbanRequestsBell'
 import UpgradeNotice from './UpgradeNotice'
+import Avatar from './Avatar'
+import Menu from './ui/Menu'
+
+type NavItem = { to: string; label: string; icon: LucideIcon; end?: boolean }
 
 export default function Layout() {
   const { t } = useTranslation()
   const { user, logout, stopImpersonate } = useAuth()
   const { active, setActive } = useActiveEvent()
   const navigate = useNavigate()
+  const location = useLocation()
 
   function leaveEvent() {
     setActive(null)
@@ -38,83 +44,146 @@ export default function Layout() {
     await stopImpersonate()
     navigate('/')
   }
-
-  const items = [
-    { to: '/', label: t('nav.events'), icon: CalendarDays, end: true },
-    { to: '/recipes', label: t('nav.recipes'), icon: BookOpen },
-    { to: '/cocktails', label: t('nav.cocktails'), icon: Martini },
-    { to: '/lists', label: t('nav.lists'), icon: ListChecks },
-    { to: '/profile', label: t('nav.profile'), icon: UserIcon },
-  ]
-  if (isStaff(user)) items.push({ to: '/admin', label: isAdmin(user) ? t('nav.admin') : t('nav.manage'), icon: Shield })
-
   async function handleLogout() {
     await logout()
     navigate('/login')
   }
 
+  const events: NavItem = { to: '/', label: t('nav.events'), icon: CalendarDays, end: true }
+  const recipes: NavItem = { to: '/recipes', label: t('nav.recipes'), icon: BookOpen }
+  const cocktails: NavItem = { to: '/cocktails', label: t('nav.cocktails'), icon: Martini }
+  const lists: NavItem = { to: '/lists', label: t('nav.lists'), icon: ListChecks }
+  const profile: NavItem = { to: '/profile', label: t('nav.profile'), icon: UserIcon }
+  const staff = isStaff(user)
+  const adminLabel = isAdmin(user) ? t('nav.admin') : t('nav.manage')
+
+  const desktopItems = [events, recipes, cocktails, lists]
+  const mobileItems = [events, recipes, lists, profile]
+
+  const accountMenu = [
+    { label: t('nav.profile'), icon: UserIcon, onSelect: () => navigate('/profile') },
+    ...(staff ? [{ label: adminLabel, icon: Shield, onSelect: () => navigate('/admin') }] : []),
+    { label: t('nav.logout'), icon: LogOut, onSelect: handleLogout, danger: true },
+  ]
+  const moreMenu = [
+    { label: t('nav.cocktails'), icon: Martini, onSelect: () => navigate('/cocktails') },
+    ...(staff ? [{ label: adminLabel, icon: Shield, onSelect: () => navigate('/admin') }] : []),
+    { label: t('nav.logout'), icon: LogOut, onSelect: handleLogout, danger: true },
+  ]
+  const moreActive = ['/cocktails', '/admin'].some((p) => location.pathname.startsWith(p))
+  const onActiveEventPage = active && location.pathname === `/events/${active.id}`
+
   return (
     <div className="min-h-screen">
       {user?.impersonating && (
-        <div className="sticky top-0 z-30 flex items-center justify-center gap-3 bg-accent px-4 py-1.5 text-sm font-medium text-white" style={{ paddingTop: 'max(0.375rem, env(safe-area-inset-top))' }}>
+        <div className="sticky top-0 z-30 flex items-center justify-center gap-3 bg-accent px-4 py-1.5 text-sm font-semibold text-white" style={{ paddingTop: 'max(0.375rem, env(safe-area-inset-top))' }}>
           <span>{t('impersonate.banner', { name: displayName(user) })}</span>
-          <button onClick={exitImpersonation} className="rounded-md bg-white/20 px-2 py-0.5 hover:bg-white/30">
+          <button onClick={exitImpersonation} className="rounded-full bg-white/20 px-3 py-0.5 hover:bg-white/30">
             {t('impersonate.exit')}
           </button>
         </div>
       )}
       {isAdmin(user) && !user?.impersonating && <UpgradeNotice />}
-      <header className="sticky top-0 z-20 border-b border-border bg-card/80 backdrop-blur" style={{ paddingTop: 'env(safe-area-inset-top)' }}>
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3">
-          <div className="flex items-center gap-2 font-semibold text-brand">
-            {site.logoUrl
-              ? <img src={resolveAsset(site.logoUrl)} alt="" className="h-6 w-6 rounded object-contain" />
-              : <Tent size={22} />}
-            {site.siteName}
-            {user && <span className="chip ml-1 hidden font-normal text-muted sm:inline-flex">{t(`roles.${user.role}`)}</span>}
-          </div>
-          <nav className="flex items-center gap-1">
-            {items.map((it) => (
+
+      <header className="sticky top-0 z-20 border-b border-border bg-card/85 backdrop-blur-md" style={{ paddingTop: 'env(safe-area-inset-top)' }}>
+        <div className="mx-auto flex h-14 max-w-6xl items-center gap-4 px-4 sm:h-16">
+          <Link to="/" className="flex min-w-0 items-center gap-2.5">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-field bg-brand text-brand-fg">
+              {site.logoUrl
+                ? <img src={resolveAsset(site.logoUrl)} alt="" className="h-6 w-6 rounded object-contain" />
+                : <Tent size={20} />}
+            </span>
+            <span className="truncate font-display text-lg font-bold tracking-tight">{site.siteName}</span>
+          </Link>
+
+          <nav className="ml-6 hidden h-full items-stretch gap-1 md:flex" aria-label="main">
+            {desktopItems.map((it) => (
               <NavLink
                 key={it.to}
                 to={it.to}
                 end={it.end}
                 className={({ isActive }) =>
-                  `flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition ${
-                    isActive ? 'bg-brand text-brand-fg' : 'text-muted hover:bg-surface hover:text-fg'
+                  `relative flex items-center gap-2 px-3 text-sm font-semibold transition-colors ${
+                    isActive
+                      ? 'text-fg after:absolute after:inset-x-3 after:bottom-0 after:h-[3px] after:rounded-t-full after:bg-brand'
+                      : 'text-muted hover:text-fg'
                   }`
                 }
               >
-                <it.icon size={16} />
-                <span className="hidden sm:inline">{it.label}</span>
+                <it.icon size={17} />
+                {it.label}
               </NavLink>
             ))}
-            <IbanRequestsBell />
-            <button onClick={handleLogout} className="ml-1 rounded-lg px-3 py-1.5 text-sm text-muted hover:text-danger" title={t('nav.logout')}>
-              <LogOut size={16} />
-            </button>
           </nav>
+
+          <div className="ml-auto flex items-center gap-1">
+            {user && <span className="chip hidden text-muted lg:inline-flex">{t(`roles.${user.role}`)}</span>}
+            <IbanRequestsBell />
+            <div className="hidden md:block">
+              <Menu
+                items={accountMenu}
+                label={t('ui.account')}
+                trigger={<Avatar user={user} size={30} />}
+              />
+            </div>
+          </div>
         </div>
-        {active && (
-          <div className="border-t border-border bg-surface/60">
+
+        {active && !onActiveEventPage && (
+          <div className="border-t border-border bg-brand/[0.07]">
             <div className="mx-auto flex max-w-6xl items-center gap-2 px-4 py-1.5 text-sm">
-              <Link to={`/events/${active.id}`} className="flex min-w-0 items-center gap-1.5 font-medium text-brand hover:underline">
-                <CalendarDays size={14} className="shrink-0" />
+              <Link to={`/events/${active.id}`} className="flex min-w-0 items-center gap-1.5 font-semibold text-brand hover:underline" title={t('ui.openEvent')}>
+                <ChevronLeft size={16} className="shrink-0" />
+                <span className="text-muted">{t('ui.activeEvent')}</span>
                 <span className="truncate">{active.name}</span>
               </Link>
-              <button onClick={leaveEvent} className="ml-auto flex shrink-0 items-center gap-1 text-xs text-muted hover:text-danger">
-                <X size={13} /> {t('events.leave')}
+              <button onClick={leaveEvent} className="btn-quiet btn-sm ml-auto">
+                <X size={14} /> {t('events.leave')}
               </button>
             </div>
           </div>
         )}
       </header>
-      <main className="mx-auto max-w-6xl px-4 py-6">
+
+      <main className="mx-auto max-w-6xl px-4 pb-28 pt-6 sm:pt-8 md:pb-10">
         <Outlet />
       </main>
-      <footer className="mx-auto max-w-6xl px-4 pb-6 text-right text-[11px] text-muted/70">
+
+      <footer className="mx-auto hidden max-w-6xl px-4 pb-6 text-right text-[11px] text-muted/70 md:block">
         <span title={t('common.version')}>{__APP_VERSION__}</span>
       </footer>
+
+      <nav
+        className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-card/95 backdrop-blur-md md:hidden"
+        style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
+        aria-label="main"
+      >
+        <div className="mx-auto grid max-w-md grid-cols-5">
+          {mobileItems.map((it) => (
+            <NavLink
+              key={it.to}
+              to={it.to}
+              end={it.end}
+              className={({ isActive }) =>
+                `flex flex-col items-center gap-0.5 pb-2 pt-2.5 text-[11px] font-semibold transition-colors ${isActive ? 'text-brand' : 'text-muted'}`
+              }
+            >
+              {({ isActive }) => (
+                <>
+                  <span className={`flex h-7 w-12 items-center justify-center rounded-full transition-colors ${isActive ? 'bg-brand/[0.12]' : ''}`}>
+                    <it.icon size={20} />
+                  </span>
+                  {it.label}
+                </>
+              )}
+            </NavLink>
+          ))}
+          <div className={`flex flex-col items-center pb-2 pt-1 text-[11px] font-semibold ${moreActive ? 'text-brand' : 'text-muted'}`}>
+            <Menu items={moreMenu} label={t('ui.more')} trigger={<MenuIcon size={20} />} placement="up" />
+            <span className="-mt-1.5">{t('ui.more')}</span>
+          </div>
+        </div>
+      </nav>
     </div>
   )
 }

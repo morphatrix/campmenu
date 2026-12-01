@@ -1,5 +1,6 @@
+import { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { MapPin, Phone, ExternalLink } from 'lucide-react'
+import { MapPin, Phone, ExternalLink, Info } from 'lucide-react'
 import Modal from '../Modal'
 import type { Event } from '../../lib/types'
 
@@ -12,6 +13,18 @@ function mapsHref(event: Event): string {
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(event.venueAddress)}`
 }
 
+function Row({ icon: Icon, label, children }: { icon: typeof MapPin; label: string; children: ReactNode }) {
+  return (
+    <li className="flex items-start gap-3 px-4 py-3">
+      <span className="mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-field bg-sunken text-brand"><Icon size={17} /></span>
+      <div className="min-w-0 flex-1">
+        <p className="text-xs font-semibold text-muted">{label}</p>
+        <div className="break-words text-sm">{children}</div>
+      </div>
+    </li>
+  )
+}
+
 // Read-only popup showing the event venue info (address, map, phone, description).
 export default function VenueInfoModal({ event, onClose }: { event: Event; onClose: () => void }) {
   const { t } = useTranslation()
@@ -20,22 +33,32 @@ export default function VenueInfoModal({ event, onClose }: { event: Event; onClo
       {!hasVenueInfo(event) ? (
         <p className="text-sm text-muted">{t('venue.none')}</p>
       ) : (
-        <div className="space-y-3 text-sm">
+        <ul className="divide-y divide-border overflow-hidden rounded-card border border-border">
           {event.venueAddress && (
-            <a href={mapsHref(event)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-brand hover:underline">
-              <MapPin size={15} /> {event.venueAddress} <ExternalLink size={11} />
-            </a>
+            <Row icon={MapPin} label={t('venue.address')}>
+              <a href={mapsHref(event)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 font-medium text-brand hover:underline">
+                {event.venueAddress} <ExternalLink size={12} className="shrink-0" />
+              </a>
+            </Row>
           )}
           {!event.venueAddress && event.venueMapsUrl && (
-            <a href={event.venueMapsUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-brand hover:underline">
-              <MapPin size={15} /> {t('venue.maps')} <ExternalLink size={11} />
-            </a>
+            <Row icon={MapPin} label={t('venue.maps')}>
+              <a href={event.venueMapsUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 font-medium text-brand hover:underline">
+                {t('venue.openMaps')} <ExternalLink size={12} className="shrink-0" />
+              </a>
+            </Row>
           )}
           {event.venuePhone && (
-            <p className="flex items-center gap-1"><Phone size={15} /> <a href={`tel:${event.venuePhone}`} className="hover:underline">{event.venuePhone}</a></p>
+            <Row icon={Phone} label={t('venue.phone')}>
+              <a href={`tel:${event.venuePhone}`} className="tnum font-medium text-brand hover:underline">{event.venuePhone}</a>
+            </Row>
           )}
-          {event.venueInfo && <p className="whitespace-pre-wrap leading-relaxed">{event.venueInfo}</p>}
-        </div>
+          {event.venueInfo && (
+            <Row icon={Info} label={t('venue.infoTitle')}>
+              <p className="whitespace-pre-wrap leading-relaxed">{event.venueInfo}</p>
+            </Row>
+          )}
+        </ul>
       )}
     </Modal>
   )

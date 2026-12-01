@@ -49,17 +49,19 @@ function CheckList({ items, selected, onToggle, onSelectAll, label }: {
   const allSelected = items.length > 0 && items.every((it) => selected.has(it.id))
   return (
     <div className="card p-4">
-      <div className="mb-2 flex items-center justify-between">
-        <h4 className="font-semibold">{label}</h4>
-        <label className="flex items-center gap-1 text-xs">
-          <input type="checkbox" checked={allSelected} onChange={(e) => onSelectAll(e.target.checked)} /> {t('admin.transferSelectAll')}
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <h3 className="font-display text-base font-semibold">{label}</h3>
+        <label className="flex min-h-[32px] cursor-pointer items-center gap-2 text-xs font-semibold text-muted">
+          <input type="checkbox" className="h-4 w-4 accent-[rgb(var(--brand))]" checked={allSelected} onChange={(e) => onSelectAll(e.target.checked)} /> {t('admin.transferSelectAll')}
         </label>
       </div>
       <ul className="max-h-48 divide-y divide-border overflow-y-auto text-sm">
         {items.map((it) => (
-          <li key={it.id} className="flex items-center gap-2 py-1">
-            <input type="checkbox" checked={selected.has(it.id)} onChange={() => onToggle(it.id)} />
-            <span className="truncate">{it.label}</span>
+          <li key={it.id}>
+            <label className="flex min-h-[40px] cursor-pointer items-center gap-2.5">
+              <input type="checkbox" className="h-4 w-4 shrink-0 accent-[rgb(var(--brand))]" checked={selected.has(it.id)} onChange={() => onToggle(it.id)} />
+              <span className="truncate">{it.label}</span>
+            </label>
           </li>
         ))}
       </ul>
@@ -149,12 +151,12 @@ function ExportPanel() {
       <button className="btn-primary" onClick={doExport} disabled={exporting}>
         <Download size={15} /> {t('admin.transferDoExport')}
       </button>
-      {error && <p className="text-sm text-danger">{error}</p>}
+      {error && <p className="field-error">{error}</p>}
       {exportSize !== null && (
         <p className="text-sm text-muted">
           {t('admin.transferExportSize', { size: formatBytes(exportSize) })}
           {maxMB != null && exportSize > maxMB * 1024 * 1024 && (
-            <span className="ml-2 text-danger">
+            <span className="ml-2 font-semibold text-danger">
               {t('admin.transferFileTooLarge', { size: formatBytes(exportSize), max: `${maxMB} Mo` })}
             </span>
           )}
@@ -175,16 +177,18 @@ function PreviewList({ label, items, selected, onToggle, onSelectAllConflicts }:
   if (items.length === 0) return null
   return (
     <div className="card p-4">
-      <div className="mb-2 flex items-center justify-between">
-        <h4 className="font-semibold">{label}</h4>
-        <button className="btn-ghost text-xs" onClick={onSelectAllConflicts}>{t('admin.transferSelectAllConflicts')}</button>
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <h3 className="font-display text-base font-semibold">{label}</h3>
+        <button className="btn-quiet btn-sm" onClick={onSelectAllConflicts}>{t('admin.transferSelectAllConflicts')}</button>
       </div>
       <ul className="max-h-48 divide-y divide-border overflow-y-auto text-sm">
         {items.map((it) => (
-          <li key={it.key} className="flex items-center gap-2 py-1">
-            <input type="checkbox" checked={selected.has(it.key)} onChange={() => onToggle(it.key)} />
-            <span className="truncate">{it.label}</span>
-            {it.exists && <span className="chip text-accent">{t('admin.transferExisting')}</span>}
+          <li key={it.key}>
+            <label className="flex min-h-[40px] cursor-pointer items-center gap-2.5">
+              <input type="checkbox" className="h-4 w-4 shrink-0 accent-[rgb(var(--brand))]" checked={selected.has(it.key)} onChange={() => onToggle(it.key)} />
+              <span className="min-w-0 truncate">{it.label}</span>
+              {it.exists && <span className="chip shrink-0 text-accent">{t('admin.transferExisting')}</span>}
+            </label>
           </li>
         ))}
       </ul>
@@ -267,7 +271,7 @@ function ImportPanel() {
       {fileSize !== null && maxMB != null && !error && (
         <p className="text-sm text-muted">{t('admin.transferFileSize', { size: formatBytes(fileSize), max: `${maxMB} Mo` })}</p>
       )}
-      {error && <p className="text-sm text-danger">{error}</p>}
+      {error && <p className="field-error">{error}</p>}
 
       {preview && (
         <div className="grid gap-4 sm:grid-cols-2">
@@ -307,7 +311,7 @@ function ImportPanel() {
 
       {result && (
         <div className="card p-4 text-sm">
-          <p className="text-success">
+          <p className="font-semibold text-success">
             {t('admin.transferResult', {
               users: result.importedUsers, recipes: result.importedRecipes, events: result.importedEvents,
               lists: result.importedProductLists,
@@ -330,23 +334,27 @@ function ImportPanel() {
 export default function TransferSection() {
   const { t } = useTranslation()
   const [mode, setMode] = useState<Mode>('export')
+  const modes: { id: Mode; label: string }[] = [
+    { id: 'export', label: t('admin.transferExport') },
+    { id: 'import', label: t('admin.transferImport') },
+  ]
 
   return (
     <section className="space-y-4">
-      <div className="flex gap-2">
-        <button
-          onClick={() => setMode('export')}
-          className={`rounded-lg px-3 py-1.5 text-sm font-medium ${mode === 'export' ? 'bg-brand text-brand-fg' : 'bg-card text-muted hover:text-fg'}`}
-        >
-          {t('admin.transferExport')}
-        </button>
-        <button
-          onClick={() => setMode('import')}
-          className={`rounded-lg px-3 py-1.5 text-sm font-medium ${mode === 'import' ? 'bg-brand text-brand-fg' : 'bg-card text-muted hover:text-fg'}`}
-        >
-          {t('admin.transferImport')}
-        </button>
+      <div role="radiogroup" aria-label={t('adminx.modeSwitch')} className="inline-flex rounded-field bg-sunken p-1">
+        {modes.map((m) => (
+          <button
+            key={m.id}
+            role="radio"
+            aria-checked={mode === m.id}
+            onClick={() => setMode(m.id)}
+            className={`min-h-[38px] rounded-[8px] px-5 text-sm font-semibold transition-colors ${mode === m.id ? 'bg-card text-fg shadow-sm' : 'text-muted hover:text-fg'}`}
+          >
+            {m.label}
+          </button>
+        ))}
       </div>
+      <p className="text-sm text-muted">{mode === 'export' ? t('adminx.exportHint') : t('adminx.importHint')}</p>
       {mode === 'export' ? <ExportPanel /> : <ImportPanel />}
     </section>
   )

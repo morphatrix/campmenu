@@ -1,8 +1,10 @@
 import { FormEvent, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { KeyRound } from 'lucide-react'
+import { CheckCircle2 } from 'lucide-react'
 import { api } from '../lib/api'
+import AuthShell from '../components/AuthShell'
+import Field from '../components/ui/Field'
 
 export default function ForgotPasswordPage() {
   const { t } = useTranslation()
@@ -16,27 +18,21 @@ export default function ForgotPasswordPage() {
   }
 
   return (
-    <div className="grid min-h-screen place-items-center px-4">
-      <div className="card w-full max-w-sm p-8">
-        <div className="mb-6 flex flex-col items-center gap-2">
-          <KeyRound className="text-brand" size={32} />
-          <h1 className="text-xl font-bold">{t('auth.forgotTitle')}</h1>
-        </div>
-        {sent ? (
-          <p className="text-center text-sm text-success">{t('auth.forgotSent')}</p>
-        ) : (
-          <form onSubmit={onSubmit} className="space-y-4">
-            <div>
-              <label className="label">{t('auth.email')}</label>
-              <input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-            </div>
-            <button className="btn-primary w-full">{t('auth.send')}</button>
-          </form>
-        )}
-        <div className="mt-4 text-center">
-          <Link to="/login" className="text-sm text-brand hover:underline">{t('auth.backToLogin')}</Link>
-        </div>
-      </div>
-    </div>
+    <AuthShell
+      title={t('auth.forgotTitle')}
+      subtitle={sent ? undefined : t('authx.forgotSubtitle')}
+      footer={<Link to="/login" className="font-semibold text-brand hover:underline">{t('auth.backToLogin')}</Link>}
+    >
+      {sent ? (
+        <p className="flex items-start gap-2 text-sm text-success"><CheckCircle2 size={18} className="mt-0.5 shrink-0" /> {t('auth.forgotSent')}</p>
+      ) : (
+        <form onSubmit={onSubmit} className="space-y-4">
+          <Field label={t('auth.email')}>
+            <input className="input" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+          </Field>
+          <button className="btn-primary w-full">{t('authx.sendLink')}</button>
+        </form>
+      )}
+    </AuthShell>
   )
 }

@@ -41,16 +41,16 @@ export default function UpgradeSection() {
   if (!status) return null
 
   return (
-    <section className="card space-y-4 p-6">
+    <section className="card space-y-4 p-5 sm:p-6">
       <p className="text-sm text-muted">{t('admin.upgradeCurrentVersion', { version: status.currentVersion })}</p>
 
       {!next ? (
-        <p className="text-sm text-success">{t('admin.upgradeUpToDate')}</p>
+        <p className="flex items-center gap-2 text-sm font-semibold text-success"><CheckCircle2 size={18} /> {t('admin.upgradeUpToDate')}</p>
       ) : (
-        <div className="space-y-3">
+        <div className="space-y-4">
           <p className="text-sm">{t('admin.upgradeNextPending', { version: next.version, description: next.description })}</p>
           {next.appVersion && (
-            <p className="rounded-lg border border-border bg-surface p-2 text-xs text-muted">
+            <p className="rounded-field border border-border bg-sunken p-3 text-xs text-muted">
               {t('admin.upgradeRepoRef', { appVersion: next.appVersion })}
             </p>
           )}
@@ -66,16 +66,16 @@ export default function UpgradeSection() {
             </button>
           </div>
           {dryRun.state === 'ok' && (
-            <p className="flex items-center gap-1 text-sm text-success"><CheckCircle2 size={15} /> {t('admin.upgradeDryRunOk')}</p>
+            <p className="flex items-center gap-1.5 text-sm font-semibold text-success"><CheckCircle2 size={16} /> {t('admin.upgradeDryRunOk')}</p>
           )}
           {dryRun.state === 'error' && (
-            <p className="flex items-center gap-1 text-sm text-danger"><XCircle size={15} /> {t('admin.upgradeFailed', { error: dryRun.error })}</p>
+            <p className="flex items-center gap-1.5 text-sm font-semibold text-danger"><XCircle size={16} /> {t('admin.upgradeFailed', { error: dryRun.error })}</p>
           )}
           {apply.state === 'ok' && (
-            <p className="flex items-center gap-1 text-sm text-success"><CheckCircle2 size={15} /> {t('admin.upgradeApplyOk', { version: next.version })}</p>
+            <p className="flex items-center gap-1.5 text-sm font-semibold text-success"><CheckCircle2 size={16} /> {t('admin.upgradeApplyOk', { version: next.version })}</p>
           )}
           {apply.state === 'error' && (
-            <p className="flex items-center gap-1 text-sm text-danger"><XCircle size={15} /> {t('admin.upgradeFailed', { error: apply.error })}</p>
+            <p className="flex items-center gap-1.5 text-sm font-semibold text-danger"><XCircle size={16} /> {t('admin.upgradeFailed', { error: apply.error })}</p>
           )}
         </div>
       )}

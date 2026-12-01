@@ -1,18 +1,22 @@
-import { FormEvent, useEffect, useState } from 'react'
+import { FormEvent, ReactNode, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { Smartphone, X } from 'lucide-react'
+import { Check, KeyRound, Monitor, Moon, Smartphone, Sun, X } from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
 import { api } from '../lib/api'
 import { useAuth } from '../context/AuthContext'
 import { PALETTES, THEMES } from '../lib/appearance'
 import ImageUpload from '../components/ImageUpload'
+import Field from '../components/ui/Field'
+import { useToast } from '../components/ui/Feedback'
 import type { User } from '../lib/types'
 
 export default function ProfilePage() {
   const { t } = useTranslation()
   const { user, setUser } = useAuth()
+  const { toast } = useToast()
   const [form, setForm] = useState(() => ({ ...user! }))
-  const [saved, setSaved] = useState(false)
+  const [, setSaved] = useState(false)
   const [error, setError] = useState('')
 
   function set<K extends keyof User>(key: K, value: User[K]) {
@@ -41,90 +45,189 @@ export default function ProfilePage() {
       })
       setUser(updated)
       setSaved(true)
+      toast(t('profx.savedToast'))
     } catch (err: any) {
-      setError(err?.message ?? 'Erreur')
+      setError(err?.message ?? t('authx.error'))
     }
   }
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
-    <form onSubmit={onSubmit}>
-      <div className="mb-6 flex items-center gap-3">
-        <h1 className="text-2xl font-bold">{t('profile.title')}</h1>
-        {user && <span className="chip text-brand">{t(`roles.${user.role}`)}</span>}
-        <Link to="/install" className="ml-auto inline-flex items-center gap-1 text-sm text-brand hover:underline">
-          <Smartphone size={15} /> {t('install.link')}
-        </Link>
-      </div>
-      <div className="card grid gap-4 p-6 sm:grid-cols-2">
-        <div>
-          <label className="label">{t('auth.firstName')}</label>
-          <input className="input" value={form.firstName} onChange={(e) => set('firstName', e.target.value)} />
-        </div>
-        <div>
-          <label className="label">{t('auth.lastName')}</label>
-          <input className="input" value={form.lastName} onChange={(e) => set('lastName', e.target.value)} />
-        </div>
-        <div>
-          <label className="label">{t('profile.nickname')}</label>
-          <input className="input" value={form.nickname} onChange={(e) => set('nickname', e.target.value)} placeholder={`${form.firstName} ${form.lastName}`.trim()} />
-        </div>
-        <div>
-          <label className="label">{t('profile.iban')}</label>
-          <input className="input" value={form.iban} onChange={(e) => set('iban', e.target.value)} placeholder="FR76…" />
-        </div>
-        <div>
-          <label className="label">{t('profile.birthDate')}</label>
-          <input className="input" type="date" value={form.birthDate?.slice(0, 10) ?? ''} onChange={(e) => set('birthDate', e.target.value)} />
-        </div>
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label className="label">{t('profile.shoeSize')}</label>
-            <input className="input" type="number" step="0.5" value={form.shoeSize ?? ''} onChange={(e) => set('shoeSize', e.target.value ? +e.target.value : null)} />
-          </div>
-          <div>
-            <label className="label">{t('profile.weight')}</label>
-            <input className="input" type="number" step="0.5" value={form.weight ?? ''} onChange={(e) => set('weight', e.target.value ? +e.target.value : null)} />
-          </div>
-        </div>
-        <div className="sm:col-span-2">
-          <label className="label">{t('profile.photo')}</label>
-          <ImageUpload value={form.photoUrl} onChange={(url) => set('photoUrl', url)} circle />
+      <form onSubmit={onSubmit} className="space-y-6">
+        <div className="flex flex-wrap items-center gap-3">
+          <h1 className="page-title">{t('profile.title')}</h1>
+          {user && <span className="chip text-brand">{t(`roles.${user.role}`)}</span>}
+          <Link to="/install" className="ml-auto inline-flex items-center gap-1.5 text-sm font-semibold text-brand hover:underline">
+            <Smartphone size={15} /> {t('install.link')}
+          </Link>
         </div>
 
-        <div>
-          <label className="label">{t('profile.theme')}</label>
-          <select className="input" value={form.theme} onChange={(e) => set('theme', e.target.value)}>
-            {THEMES.map((th) => <option key={th} value={th}>{t(`themes.${th}`)}</option>)}
-          </select>
-        </div>
-        <div>
-          <label className="label">{t('profile.palette')}</label>
-          <select className="input" value={form.colorPalette} onChange={(e) => set('colorPalette', e.target.value)}>
-            {PALETTES.map((p) => <option key={p} value={p}>{t(`palettes.${p}`)}</option>)}
-          </select>
-        </div>
-        <div>
-          <label className="label">{t('profile.language')}</label>
-          <select className="input" value={form.language} onChange={(e) => set('language', e.target.value)}>
-            <option value="fr">Français</option>
-            <option value="en">English</option>
-          </select>
-        </div>
-        <label className="flex items-center gap-2 self-end pb-2">
-          <input type="checkbox" checked={form.colorblindMode} onChange={(e) => set('colorblindMode', e.target.checked)} />
-          <span className="text-sm">{t('profile.colorblind')}</span>
-        </label>
+        <Section title={t('profx.sectionIdentity')} hint={t('profx.sectionIdentityHint')}>
+          <div className="mb-5">
+            <p className="label">{t('profile.photo')}</p>
+            <ImageUpload value={form.photoUrl} onChange={(url) => set('photoUrl', url)} circle />
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label={t('auth.firstName')}>
+              <input className="input" value={form.firstName} onChange={(e) => set('firstName', e.target.value)} />
+            </Field>
+            <Field label={t('auth.lastName')}>
+              <input className="input" value={form.lastName} onChange={(e) => set('lastName', e.target.value)} />
+            </Field>
+            <Field label={t('profile.nickname')} hint={t('profx.nicknameHint')} className="sm:col-span-2">
+              <input className="input" value={form.nickname} onChange={(e) => set('nickname', e.target.value)} placeholder={`${form.firstName} ${form.lastName}`.trim()} />
+            </Field>
+          </div>
+        </Section>
 
-        <div className="flex items-center gap-3 sm:col-span-2">
+        <Section title={t('profx.sectionPractical')} hint={t('profx.sectionPracticalHint')}>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label={t('profile.iban')} hint={t('profx.ibanHint')} className="sm:col-span-2">
+              <input className="input" value={form.iban} onChange={(e) => set('iban', e.target.value)} placeholder="FR76…" />
+            </Field>
+            <Field label={t('profile.birthDate')}>
+              <input className="input" type="date" value={form.birthDate?.slice(0, 10) ?? ''} onChange={(e) => set('birthDate', e.target.value)} />
+            </Field>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label={t('profile.shoeSize')}>
+                <input className="input" type="number" inputMode="decimal" step="0.5" value={form.shoeSize ?? ''} onChange={(e) => set('shoeSize', e.target.value ? +e.target.value : null)} />
+              </Field>
+              <Field label={t('profile.weight')}>
+                <input className="input" type="number" inputMode="decimal" step="0.5" value={form.weight ?? ''} onChange={(e) => set('weight', e.target.value ? +e.target.value : null)} />
+              </Field>
+            </div>
+          </div>
+        </Section>
+
+        <Section title={t('profx.sectionAppearance')} hint={t('profx.sectionAppearanceHint')}>
+          <div className="space-y-5">
+            <div>
+              <p className="label">{t('profx.themePicker')}</p>
+              <Segmented
+                value={form.theme}
+                onChange={(v) => set('theme', v)}
+                options={THEMES.map((th) => ({ value: th, label: t(`themes.${th}`), icon: THEME_ICONS[th] }))}
+              />
+            </div>
+            <div>
+              <p className="label" id="palette-label">{t('profx.palettePicker')}</p>
+              <div role="radiogroup" aria-labelledby="palette-label" className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                {PALETTES.map((p) => {
+                  const on = form.colorPalette === p
+                  return (
+                    <button
+                      key={p}
+                      type="button"
+                      role="radio"
+                      aria-checked={on}
+                      onClick={() => set('colorPalette', p)}
+                      className={`flex min-h-[44px] items-center gap-2.5 rounded-field border px-2.5 text-left text-sm font-medium transition-colors ${
+                        on ? 'border-brand bg-brand/10 text-fg ring-2 ring-brand/30' : 'border-border bg-card text-fg hover:border-fg/25'
+                      }`}
+                    >
+                      <PaletteDot palette={p} />
+                      <span className="min-w-0 flex-1 truncate">{t(`palettes.${p}`)}</span>
+                      {on && <Check size={16} className="shrink-0 text-brand" />}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+            <label className="flex cursor-pointer items-start gap-3 rounded-field border border-border p-3">
+              <input type="checkbox" className="mt-1 h-4 w-4 accent-[rgb(var(--brand))]" checked={form.colorblindMode} onChange={(e) => set('colorblindMode', e.target.checked)} />
+              <span>
+                <span className="block text-sm font-semibold">{t('profile.colorblind')}</span>
+                <span className="hint !mt-0 block">{t('profx.colorblindHint')}</span>
+              </span>
+            </label>
+          </div>
+        </Section>
+
+        <Section title={t('profx.sectionLanguage')}>
+          <Segmented
+            value={form.language}
+            onChange={(v) => set('language', v)}
+            options={[{ value: 'fr', label: 'Français' }, { value: 'en', label: 'English' }]}
+          />
+        </Section>
+
+        <div className="flex flex-wrap items-center gap-3">
           <button className="btn-primary">{t('profile.save')}</button>
-          {saved && <span className="text-sm text-success">{t('profile.saved')}</span>}
-          {error && <span className="text-sm text-danger">{error}</span>}
+          {error && <span className="field-error !mt-0">{error}</span>}
         </div>
-      </div>
-    </form>
-    <IbanVisibilitySettings />
+      </form>
+
+      <IbanVisibilitySettings />
+
+      <Section title={t('profx.sectionSecurity')} hint={t('profx.sectionSecurityHint')}>
+        <Link to="/forgot" className="btn-ghost"><KeyRound size={16} /> {t('profx.changePassword')}</Link>
+      </Section>
     </div>
+  )
+}
+
+const THEME_ICONS: Record<string, LucideIcon> = { light: Sun, dark: Moon, auto: Monitor }
+
+function Section({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
+  return (
+    <section className="card p-5 sm:p-6">
+      <h2 className="section-title">{title}</h2>
+      {hint && <p className="mb-4 mt-0.5 text-sm text-muted">{hint}</p>}
+      {!hint && <div className="mb-4" />}
+      {children}
+    </section>
+  )
+}
+
+function Segmented({ value, onChange, options }: {
+  value: string
+  onChange: (v: string) => void
+  options: { value: string; label: string; icon?: LucideIcon }[]
+}) {
+  return (
+    <div role="radiogroup" className="inline-flex w-full rounded-field bg-sunken p-1 sm:w-auto">
+      {options.map((o) => {
+        const on = value === o.value
+        return (
+          <button
+            key={o.value}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            onClick={() => onChange(o.value)}
+            className={`flex min-h-[38px] flex-1 items-center justify-center gap-2 rounded-[8px] px-4 text-sm font-semibold transition-colors sm:flex-none ${
+              on ? 'bg-card text-fg shadow-sm' : 'text-muted hover:text-fg'
+            }`}
+          >
+            {o.icon && <o.icon size={16} />}
+            {o.label}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+// Default palette has no [data-palette] rule of its own (it inherits :root),
+// so its two values are spelled out here, mirroring index.css.
+const DEFAULT_SWATCH: Record<string, string> = {
+  '--brand': '29 95 209',
+  '--accent': '229 72 77',
+}
+
+// PaletteDot reads its colors from the real CSS variables: data-palette on the
+// element makes bg-brand / bg-accent resolve to that palette.
+function PaletteDot({ palette }: { palette: string }) {
+  return (
+    <span
+      data-palette={palette}
+      style={palette === 'default' ? (DEFAULT_SWATCH as React.CSSProperties) : undefined}
+      className="relative flex h-7 w-7 shrink-0 overflow-hidden rounded-full border border-border"
+      aria-hidden="true"
+    >
+      <span className="h-full w-2/3 bg-brand" />
+      <span className="h-full w-1/3 bg-accent" />
+    </span>
   )
 }
 
@@ -137,7 +240,8 @@ function IbanVisibilitySettings() {
   const [granted, setGranted] = useState<User[]>([])
   const [directory, setDirectory] = useState<User[]>([])
   const [selected, setSelected] = useState<Set<string>>(new Set())
-  const [saved, setSaved] = useState(false)
+  const [, setSaved] = useState(false)
+  const { toast } = useToast()
 
   async function load() {
     const a = await api.get<{ visibility: string; granted: User[] }>('/me/iban-access')
@@ -156,9 +260,10 @@ function IbanVisibilitySettings() {
       viewerIds: visibility === 'selected' ? [...selected] : undefined,
     })
     setSaved(true)
+    toast(t('profx.ibanSavedToast'))
     load()
   }
-  async function revoke(id: string) { await api.del(`/me/iban-grants/${id}`); load() }
+  async function revoke(id: string) { await api.del(`/me/iban-grants/${id}`); toast(t('profx.ibanRevokedToast')); load() }
   function toggle(id: string) {
     setSelected((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n })
     setSaved(false)
@@ -167,26 +272,27 @@ function IbanVisibilitySettings() {
   const fullName = (u: User) => `${u.firstName ?? ''} ${u.lastName ?? ''}`.trim() || u.nickname || u.email
 
   return (
-    <section className="card p-6">
-      <h2 className="mb-1 text-lg font-semibold">{t('iban.title')}</h2>
-      <p className="mb-4 text-sm text-muted">{t('iban.subtitle')}</p>
-      <select
-        className="input mb-4 sm:w-72"
-        value={visibility}
-        onChange={(e) => { setVisibility(e.target.value); setSaved(false) }}
-      >
-        <option value="public">{t('iban.public')}</option>
-        <option value="selected">{t('iban.selected')}</option>
-        <option value="request">{t('iban.request')}</option>
-      </select>
+    <Section title={t('iban.title')} hint={t('iban.subtitle')}>
+      <Field label={t('iban.title')} className="sm:w-80">
+        <select
+          className="input"
+          value={visibility}
+          onChange={(e) => { setVisibility(e.target.value); setSaved(false) }}
+        >
+          <option value="public">{t('iban.public')}</option>
+          <option value="selected">{t('iban.selected')}</option>
+          <option value="request">{t('iban.request')}</option>
+        </select>
+      </Field>
 
       {visibility === 'selected' && (
-        <div className="mb-4">
-          <p className="mb-2 text-xs font-semibold uppercase text-muted">{t('iban.choosePeople')}</p>
-          <div className="grid max-h-56 grid-cols-1 gap-1 overflow-y-auto sm:grid-cols-2">
+        <div className="mt-4">
+          <p className="label">{t('iban.choosePeople')}</p>
+          <p className="hint mb-2 !mt-0">{t('profx.ibanPickHint')}</p>
+          <div className="grid max-h-60 grid-cols-1 gap-1 overflow-y-auto rounded-field border border-border p-1 sm:grid-cols-2">
             {directory.filter((u) => u.id !== user?.id).map((u) => (
-              <label key={u.id} className="flex items-center gap-2 rounded-lg px-2 py-1 text-sm hover:bg-surface">
-                <input type="checkbox" checked={selected.has(u.id)} onChange={() => toggle(u.id)} />
+              <label key={u.id} className="flex min-h-[40px] cursor-pointer items-center gap-2.5 rounded-field px-2 text-sm hover:bg-sunken">
+                <input type="checkbox" className="h-4 w-4 accent-[rgb(var(--brand))]" checked={selected.has(u.id)} onChange={() => toggle(u.id)} />
                 {fullName(u)}
               </label>
             ))}
@@ -194,24 +300,27 @@ function IbanVisibilitySettings() {
         </div>
       )}
 
-      {visibility !== 'selected' && granted.length > 0 && (
-        <div className="mb-4">
-          <p className="mb-2 text-xs font-semibold uppercase text-muted">{t('iban.authorized')}</p>
-          <ul className="space-y-1">
-            {granted.map((u) => (
-              <li key={u.id} className="flex items-center justify-between rounded-lg bg-surface px-2 py-1 text-sm">
-                <span>{fullName(u)}</span>
-                <button className="text-danger" onClick={() => revoke(u.id)} title={t('iban.revoke')}><X size={14} /></button>
-              </li>
-            ))}
-          </ul>
+      {visibility !== 'selected' && (
+        <div className="mt-4">
+          <p className="label">{t('iban.authorized')}</p>
+          {granted.length === 0 ? (
+            <p className="text-sm text-muted">{t('profx.noGranted')}</p>
+          ) : (
+            <ul className="divide-y divide-border rounded-field border border-border">
+              {granted.map((u) => (
+                <li key={u.id} className="flex items-center justify-between gap-2 py-0.5 pl-3 pr-1 text-sm">
+                  <span className="min-w-0 truncate">{fullName(u)}</span>
+                  <button type="button" className="btn-icon" onClick={() => revoke(u.id)} title={t('iban.revoke')} aria-label={t('iban.revoke')}><X size={16} /></button>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       )}
 
-      <div className="flex items-center gap-3">
-        <button className="btn-primary" onClick={save}>{t('profile.save')}</button>
-        {saved && <span className="text-sm text-success">{t('profile.saved')}</span>}
+      <div className="mt-5">
+        <button type="button" className="btn-primary" onClick={save}>{t('profx.saveVisibility')}</button>
       </div>
-    </section>
+    </Section>
   )
 }

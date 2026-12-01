@@ -131,7 +131,7 @@ const fr = {
     },
     themes: { light: 'Clair', dark: 'Sombre', auto: 'Auto' },
     palettes: {
-      default: 'Indigo', sunset: 'Coucher de soleil', forest: 'Forêt', ocean: 'Océan',
+      default: 'Bleu piste', sunset: 'Coucher de soleil', forest: 'Forêt', ocean: 'Océan',
       rose: 'Rose', amber: 'Ambre', emerald: 'Émeraude', violet: 'Violet', crimson: 'Carmin',
       teal: 'Sarcelle', midnight: 'Minuit', gold: 'Or', cyan: 'Cyan', plum: 'Prune',
     },
@@ -330,7 +330,7 @@ const en = {
     },
     themes: { light: 'Light', dark: 'Dark', auto: 'Auto' },
     palettes: {
-      default: 'Indigo', sunset: 'Sunset', forest: 'Forest', ocean: 'Ocean',
+      default: 'Piste blue', sunset: 'Sunset', forest: 'Forest', ocean: 'Ocean',
       rose: 'Rose', amber: 'Amber', emerald: 'Emerald', violet: 'Violet', crimson: 'Crimson',
       teal: 'Teal', midnight: 'Midnight', gold: 'Gold', cyan: 'Cyan', plum: 'Plum',
     },
@@ -408,5 +408,15 @@ i18n
     fallbackLng: 'fr',
     interpolation: { escapeValue: false },
   })
+
+// Extra keys added by the visual redesign live in src/i18n-extra/<area>.ts
+// (each exports { fr, en } objects shaped like the translation tree) so that
+// several areas can add strings without editing this file concurrently.
+type Tree = Record<string, unknown>
+const extras = import.meta.glob<{ fr: Tree; en: Tree }>('./i18n-extra/*.ts', { eager: true })
+for (const mod of Object.values(extras)) {
+  i18n.addResourceBundle('fr', 'translation', mod.fr, true, false)
+  i18n.addResourceBundle('en', 'translation', mod.en, true, false)
+}
 
 export default i18n

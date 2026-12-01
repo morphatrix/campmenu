@@ -1,12 +1,27 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Plus, Trash2, X, Wine, Save, Undo2 } from 'lucide-react'
+import { Plus, Trash2, X, Wine, Save, Undo2, ListChecks } from 'lucide-react'
 import { api } from '../../lib/api'
 import IngredientInput from '../IngredientInput'
 import { useLive } from '../../context/LiveContext'
 import { useAuth } from '../../context/AuthContext'
 import { displayName, isCocktail } from '../../lib/types'
 import type { Event, EventTab, ProductList, Recipe, TabArticle, TabConsumption } from '../../lib/types'
+import EmptyState from '../ui/EmptyState'
+
+// Below md the participants x articles matrix becomes one card per article.
+function useIsDesktop(): boolean {
+  const query = '(min-width: 768px)'
+  const [wide, setWide] = useState(() => (typeof window !== 'undefined' ? window.matchMedia(query).matches : true))
+  useEffect(() => {
+    const mq = window.matchMedia(query)
+    const onChange = () => setWide(mq.matches)
+    onChange()
+    mq.addEventListener('change', onChange)
+    return () => mq.removeEventListener('change', onChange)
+  }, [])
+  return wide
+}
 
 function dayCount(start: string, end: string): number {
   return Math.max(1, Math.round((new Date(end).getTime() - new Date(start).getTime()) / 86400000) + 1)
@@ -52,8 +67,8 @@ function SaveListToCatalog({
   }
   return (
     <div className="flex items-center justify-end gap-2">
-      <span className="chip bg-surface text-xs text-muted">{t('lists.eventOnlyBadge')}</span>
-      <button className="btn-ghost text-xs" onClick={save} title={t('lists.saveToCatalogHint')}>
+      <span className="chip">{t('lists.eventOnlyBadge')}</span>
+      <button className="btn-ghost btn-sm" onClick={save} title={t('lists.saveToCatalogHint')}>
         <Save size={14} /> {t('lists.saveToCatalog')}
       </button>
     </div>
@@ -114,69 +129,131 @@ function VotedMatrix({ tab, event, isAdmin, onChange }: Props) {
     return Math.round(sum * days * 100) / 100
   }
 
+  const desktop = useIsDesktop()
+
+  // One participant's control for an article: dropdown of presets or the
+  // free-value cell. Same calls as before (setLevel).
+  function control(art: TabArticle, p: (typeof participants)[number], compact: boolean) {
+    const mine = p.userId === user?.id
+    const c = consOf.get(`${art.id}:${p.userId}`)
+    const lvl = c?.level ?? 0
+    return lvl === -1 ? (
+      <CustomQtyCell
+        art={art} mine={mine} value={c?.customQty} compact={compact}
+        onSave={(v) => setLevel(art.id, -1, v)}
+        onBack={() => setLevel(art.id, 0)}
+      />
+    ) : (
+      <select
+        className={`input w-full ${compact ? 'input-sm text-xs' : ''} ${mine ? '' : 'text-muted'}`}
+        value={lvl} disabled={!mine} aria-label={displayName(p.user)}
+        onChange={(e) => { const v = +e.target.value; setLevel(art.id, v, v === -1 ? 0 : undefined) }}
+      >
+        {levelsFor(art).map((l) => <option key={l} value={l}>{levelLabel(t, art, l)}</option>)}
+      </select>
+    )
+  }
+
+  function removeBtn(art: TabArticle) {
+    return (
+      <button
+        className="btn-icon h-8 w-8 hover:text-danger" title={t('eventTabs.matrix.removeArticle')} aria-label={t('eventTabs.matrix.removeArticle')}
+        onClick={async () => { await api.del(`/articles/${art.id}`); onChange() }}
+      >
+        <Trash2 size={15} />
+      </button>
+    )
+  }
+
+  // Read-only summary of what another participant picked (mobile cards).
+  function summary(art: TabArticle, userId: string): string {
+    const c = consOf.get(`${art.id}:${userId}`)
+    const lvl = c?.level ?? 0
+    if (lvl === -1) return `${c?.customQty ?? 0} ${art.unit}${t('eventTabs.matrix.perDay')}`.trim()
+    return levelLabel(t, art, String(lvl))
+  }
+
   return (
     <div className="space-y-4">
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[640px] border-collapse text-sm">
-          <thead>
-            <tr className="text-left text-muted">
-              <th className="p-2">{t('matrix.article')}</th>
-              {participants.map((p) => (
-                <th key={p.id} className="p-2 text-center font-medium">{displayName(p.user)}</th>
-              ))}
-              <th className="p-2 text-right">{t('matrix.total')}</th>
-              <th className="p-2" />
-              {isAdmin && <th />}
-            </tr>
-          </thead>
-          <tbody>
-            {articles.map((art) => (
-              <tr key={art.id} className="border-t border-border">
-                <td className="p-2 font-medium">{art.name} <span className="text-xs text-muted">{art.unit}</span></td>
-                {participants.map((p) => {
-                  const mine = p.userId === user?.id
-                  const c = consOf.get(`${art.id}:${p.userId}`)
-                  const lvl = c?.level ?? 0
-                  return (
-                    <td key={p.id} className="p-1 text-center">
-                      {/* Fixed width so every cell in the column lines up whether it
-                          shows the preset dropdown or the free-value input — the two
-                          never appear side by side, only one control per cell. */}
-                      <div className="mx-auto w-24">
-                        {lvl === -1 ? (
-                          <CustomQtyCell
-                            art={art} mine={mine} value={c?.customQty}
-                            onSave={(v) => setLevel(art.id, -1, v)}
-                            onBack={() => setLevel(art.id, 0)}
-                          />
-                        ) : (
-                          <select
-                            className={`input h-7 w-full py-0 text-xs ${mine ? '' : 'text-muted'}`}
-                            value={lvl} disabled={!mine}
-                            onChange={(e) => { const v = +e.target.value; setLevel(art.id, v, v === -1 ? 0 : undefined) }}
-                          >
-                            {levelsFor(art).map((l) => <option key={l} value={l}>{levelLabel(t, art, l)}</option>)}
-                          </select>
-                        )}
-                      </div>
-                    </td>
-                  )
-                })}
-                <td className="p-2 text-right font-semibold tabular-nums">{total(art)}</td>
-                <td className="p-2 pl-1 text-left text-xs text-muted">{art.unit}</td>
-                {isAdmin && (
-                  <td className="p-1">
-                    <button className="text-danger" onClick={async () => { await api.del(`/articles/${art.id}`); onChange() }}><Trash2 size={14} /></button>
-                  </td>
-                )}
+      {articles.length === 0 ? (
+        <EmptyState icon={ListChecks} title={t('eventTabs.matrix.noArticles')} className="card" />
+      ) : desktop ? (
+        <div className="card overflow-x-auto">
+          <table className="w-full min-w-[640px] border-separate border-spacing-0 text-sm">
+            <thead>
+              <tr className="text-left text-muted">
+                <th className="sticky left-0 z-10 border-b border-border bg-card p-3 font-semibold">{t('matrix.article')}</th>
+                {participants.map((p) => (
+                  <th key={p.id} className={`border-b border-border p-2 text-center font-medium ${p.userId === user?.id ? 'text-fg' : ''}`}>{displayName(p.user)}</th>
+                ))}
+                <th className="border-b border-border bg-sunken p-3 text-right font-semibold">{t('matrix.total')}</th>
+                {isAdmin && <th className="border-b border-border" />}
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <p className="text-xs text-muted">
-        Quantité choisie <strong>par personne et par jour</strong> · Total = somme des choix × {days} jour{days > 1 ? 's' : ''}
-      </p>
+            </thead>
+            <tbody>
+              {articles.map((art) => (
+                <tr key={art.id} className="group">
+                  <td className="sticky left-0 z-10 border-t border-border bg-card p-3 font-medium">{art.name} <span className="text-xs font-normal text-muted">{art.unit}</span></td>
+                  {participants.map((p) => (
+                    <td key={p.id} className="border-t border-border p-1.5 text-center">
+                      {/* Fixed width so every cell in the column lines up whether it
+                          shows the preset dropdown or the free-value input. */}
+                      <div className="mx-auto w-28">{control(art, p, true)}</div>
+                    </td>
+                  ))}
+                  <td className="tnum whitespace-nowrap border-t border-border bg-sunken p-3 text-right font-display text-base font-semibold">
+                    {total(art)} <span className="text-xs font-normal text-muted">{art.unit}</span>
+                  </td>
+                  {isAdmin && <td className="border-t border-border p-1">{removeBtn(art)}</td>}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {articles.map((art) => {
+            const me = participants.find((p) => p.userId === user?.id)
+            const others = participants.filter((p) => p.userId !== user?.id && (consOf.get(`${art.id}:${p.userId}`)?.level ?? 0) !== 0)
+            return (
+              <article key={art.id} className="card p-3">
+                <header className="flex items-start gap-2">
+                  <div className="min-w-0 flex-1">
+                    <h3 className="font-display text-base font-semibold leading-tight">{art.name}</h3>
+                    <p className="text-xs text-muted">{art.unit}</p>
+                  </div>
+                  <div className="rounded-field bg-sunken px-3 py-1 text-right">
+                    <span className="tnum font-display text-lg font-semibold">{total(art)}</span>
+                    <span className="ml-1 text-xs text-muted">{art.unit}</span>
+                  </div>
+                  {isAdmin && removeBtn(art)}
+                </header>
+                {me && (
+                  <div className="mt-3">
+                    <p className="mb-1 text-xs font-semibold text-muted">{t('eventTabs.matrix.yourChoice')}</p>
+                    {control(art, me, false)}
+                  </div>
+                )}
+                <div className="mt-3">
+                  <p className="mb-1 text-xs font-semibold text-muted">{t('eventTabs.matrix.others')}</p>
+                  {others.length === 0 ? (
+                    <p className="text-sm text-muted">{t('eventTabs.matrix.nobodyYet')}</p>
+                  ) : (
+                    <ul className="flex flex-wrap gap-1.5">
+                      {others.map((p) => (
+                        <li key={p.id} className="chip">
+                          {displayName(p.user)} <span className="tnum font-normal text-muted">{summary(art, p.userId)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </article>
+            )
+          })}
+        </div>
+      )}
+      <p className="hint">{t('eventTabs.matrix.votedHint', { days })}</p>
       {isAdmin && <AddVotedArticle tab={tab} event={event} existing={articles} onAdded={onChange} />}
     </div>
   )
@@ -187,10 +264,11 @@ function VotedMatrix({ tab, event, isAdmin, onChange }: Props) {
 // while typing so it doesn't clutter the value, and reappears once the
 // figure is saved on blur.
 function CustomQtyCell({
-  art, mine, value, onSave, onBack,
+  art, mine, value, onSave, onBack, compact,
 }: {
   art: TabArticle
   mine: boolean
+  compact?: boolean
   value: number | null | undefined
   onSave: (v: number) => void
   onBack: () => void
@@ -209,21 +287,22 @@ function CustomQtyCell({
     // is set in `ch` via inline style — a real CSS dimension that tracks the
     // typed length exactly, unlike the HTML size attribute (unreliable in
     // flex) or any fixed Tailwind width (leaves a gap for short numbers).
-    <div className="input relative flex h-7 w-full items-center gap-0.5 py-0 pl-3 pr-6 text-xs">
+    <div className={`input relative flex w-full items-center gap-0.5 pl-3 pr-9 ${compact ? 'input-sm text-xs' : ''}`}>
       <input
         type="number" step="0.1" disabled={!mine} autoFocus={mine}
         style={{ width: `${Math.max(1, text.length)}ch` }}
-        className="shrink-0 grow-0 border-none bg-transparent p-0 text-left focus:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+        className="tnum shrink-0 grow-0 border-none bg-transparent p-0 text-left focus:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
         value={text}
         placeholder={t('matrix.custom')}
         onFocus={() => setFocused(true)}
         onChange={(e) => setText(e.target.value)}
         onBlur={(e) => { setFocused(false); onSave(+e.target.value || 0) }}
+        onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }}
       />
       {!focused && <span className="shrink-0 truncate">{art.unit}/j</span>}
       {mine && (
-        <button type="button" className="absolute right-1.5 top-1/2 -translate-y-1/2 text-muted hover:text-fg" title={t('matrix.backToChoices')} onClick={onBack}>
-          <Undo2 size={13} />
+        <button type="button" className="absolute right-0.5 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-field text-muted hover:text-fg" title={t('matrix.backToChoices')} aria-label={t('matrix.backToChoices')} onClick={onBack}>
+          <Undo2 size={14} />
         </button>
       )}
     </div>
@@ -269,13 +348,13 @@ function AddVotedArticle({ tab, event, existing, onAdded }: { tab: EventTab; eve
   }
 
   return (
-    <div className="space-y-4 border-t border-border pt-4">
+    <div className="card space-y-5 p-4">
       {tab.listId && available.length > 0 && (
         <div>
           <div className="mb-2 flex items-center justify-between gap-2">
             <p className="text-sm font-medium">{t('matrix.fromList')} · {list?.name}</p>
             <button
-              type="button" className="text-xs text-brand hover:underline"
+              type="button" className="btn-quiet btn-sm text-brand"
               onClick={() => setSelected((s) => (s.size === available.length ? new Set() : new Set(available.map((it) => it.id))))}
             >
               {selected.size === available.length ? t('matrix.deselectAll') : t('matrix.selectAll')}
@@ -283,7 +362,7 @@ function AddVotedArticle({ tab, event, existing, onAdded }: { tab: EventTab; eve
           </div>
           <div className="flex flex-wrap gap-2">
             {available.map((it) => (
-              <label key={it.id} className={`chip cursor-pointer ${selected.has(it.id) ? 'bg-brand text-brand-fg' : ''}`}>
+              <label key={it.id} className={`chip min-h-[32px] cursor-pointer px-3 ${selected.has(it.id) ? 'bg-brand text-brand-fg' : 'hover:bg-border'}`}>
                 <input type="checkbox" className="hidden" checked={selected.has(it.id)}
                   onChange={() => setSelected((s) => { const n = new Set(s); n.has(it.id) ? n.delete(it.id) : n.add(it.id); return n })} />
                 {it.name}
@@ -295,34 +374,34 @@ function AddVotedArticle({ tab, event, existing, onAdded }: { tab: EventTab; eve
           </button>
         </div>
       )}
-      <div className="flex flex-wrap items-end gap-2">
-        <div><label className="label">{t('matrix.newArticle')}</label><IngredientInput className="input w-44" value={name} onChange={setName} onPickUnit={setUnit} onKeyDown={(e) => e.key === 'Enter' && addManual()} /></div>
-        <div><label className="label">unité</label><input className="input w-24" value={unit} onChange={(e) => setUnit(e.target.value)} /></div>
+      <div className={`flex flex-wrap items-end gap-3 ${tab.listId && available.length > 0 ? 'border-t border-border pt-4' : ''}`}>
+        <div className="w-full sm:w-auto"><label className="label">{t('matrix.newArticle')}</label><IngredientInput className="input sm:w-48" value={name} onChange={setName} onPickUnit={setUnit} onKeyDown={(e) => e.key === 'Enter' && addManual()} /></div>
+        <div><label className="label">{t('eventTabs.matrix.unit')}</label><input className="input w-24" value={unit} onChange={(e) => setUnit(e.target.value)} /></div>
         <div>
           <label className="label">{t('matrix.possibleChoices')}</label>
           <div className="flex flex-wrap items-center gap-1.5">
             {choices.map((v, i) => (
-              <span key={i} className="flex items-center gap-0.5 rounded-lg border border-border bg-surface py-0.5 pl-1.5 pr-1">
+              <span key={i} className="flex min-h-[40px] items-center gap-0.5 rounded-field border border-border bg-card py-0.5 pl-2 pr-1">
                 <input
-                  className="w-12 border-none bg-transparent p-0 text-sm focus:outline-none" type="number" step="0.1" value={v}
+                  className="tnum w-12 border-none bg-transparent p-0 text-sm focus:outline-none" type="number" step="0.1" value={v}
                   onChange={(e) => setChoices((c) => c.map((x, idx) => (idx === i ? +e.target.value : x)))}
                 />
                 {choices.length > 1 && (
-                  <button type="button" className="text-muted hover:text-danger" title={t('common.delete')} onClick={() => setChoices((c) => c.filter((_, idx) => idx !== i))}>
-                    <X size={12} />
+                  <button type="button" className="flex h-8 w-8 items-center justify-center rounded-field text-muted hover:text-danger" title={t('common.delete')} aria-label={t('common.delete')} onClick={() => setChoices((c) => c.filter((_, idx) => idx !== i))}>
+                    <X size={14} />
                   </button>
                 )}
               </span>
             ))}
-            <button type="button" className="btn-ghost h-8 px-2" onClick={() => setChoices((c) => [...c, (c[c.length - 1] ?? 0) + 1])}>
-              <Plus size={13} />
+            <button type="button" className="btn-ghost px-2.5" aria-label={t('matrix.addArticle')} onClick={() => setChoices((c) => [...c, (c[c.length - 1] ?? 0) + 1])}>
+              <Plus size={14} />
             </button>
           </div>
-          <label className="mt-1.5 flex items-center gap-1.5 text-xs text-muted">
-            <input type="checkbox" checked={allowCustom} onChange={(e) => setAllowCustom(e.target.checked)} /> {t('matrix.allowCustom')}
+          <label className="mt-2 flex min-h-[32px] items-center gap-2 text-sm text-muted">
+            <input type="checkbox" className="h-4 w-4 accent-brand" checked={allowCustom} onChange={(e) => setAllowCustom(e.target.checked)} /> {t('matrix.allowCustom')}
           </label>
         </div>
-        <button className="btn-primary" onClick={addManual}><Plus size={15} /> {t('matrix.addArticle')}</button>
+        <button className="btn-ghost" onClick={addManual}><Plus size={15} /> {t('matrix.addArticle')}</button>
       </div>
     </div>
   )
@@ -376,57 +455,65 @@ function NonVotedMatrix({ tab, isAdmin, effectiveParticipants, onChange }: Props
     onChange()
   }
 
+  const hasContent = articles.length > 0 || recipes.length > 0 || (tab.sections ?? []).length > 0
+  const enterBlurs = (e: KeyboardEvent<HTMLInputElement>) => { if (e.key === 'Enter') e.currentTarget.blur() }
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <datalist id="matrix-units">
         {units.map((u) => <option key={u} value={u} />)}
       </datalist>
+      {!hasContent && <EmptyState icon={ListChecks} title={t('eventTabs.matrix.noSections')} className="card" />}
       {groups.map((section) => {
         const arts = articles.filter((a) => (a.section || '') === section)
         const recs = recipes.filter((r) => (r.section || '') === section)
         if (section === '' && arts.length === 0 && recs.length === 0) return null
         return (
           <section key={section || '__none__'} className="card p-4">
-            <div className="mb-3 flex items-center justify-between">
-              <h3 className="font-semibold">{section || t('shopping.other')}</h3>
+            <div className="mb-1 flex items-center justify-between gap-2">
+              <h3 className="section-title">{section || t('shopping.other')}</h3>
               {isAdmin && section && (tab.sections ?? []).includes(section) && (
-                <button className="text-muted hover:text-danger" title={t('common.delete')} onClick={() => removeSection(section)}><X size={15} /></button>
+                <button className="btn-icon -mr-2 h-8 w-8 hover:text-danger" title={t('eventTabs.matrix.removeSection')} aria-label={t('eventTabs.matrix.removeSection')} onClick={() => removeSection(section)}><X size={16} /></button>
               )}
             </div>
 
+            {arts.length === 0 && recs.length === 0 && <p className="py-2 text-sm text-muted">{t('eventTabs.matrix.sectionEmpty')}</p>}
             <ul className="divide-y divide-border">
               {arts.map((art) => (
-                <li key={art.id} className="flex items-center justify-between gap-2 py-1.5 text-sm">
-                  <span className="font-medium">{art.name}</span>
+                <li key={art.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 py-2 text-sm">
+                  <span className="min-w-[8rem] flex-1 font-medium">{art.name}</span>
                   <span className="flex items-center gap-2">
                     {isAdmin ? (
-                      <input className="input h-8 w-20 py-1 text-right" type="number" step="0.1" defaultValue={art.quantity || ''}
-                        onBlur={(e) => setQuantity(art, +e.target.value)} />
+                      <input className="input input-sm tnum w-20 text-right" type="number" step="0.1" defaultValue={art.quantity || ''}
+                        aria-label={`${art.name} - ${t('eventTabs.matrix.quantity')}`}
+                        onKeyDown={enterBlurs} onBlur={(e) => setQuantity(art, +e.target.value)} />
                     ) : (
-                      <span className="inline-block w-20 text-right font-semibold tabular-nums">{art.quantity}</span>
+                      <span className="tnum inline-block w-20 text-right font-display text-base font-semibold">{art.quantity}</span>
                     )}
                     {isAdmin ? (
-                      <input list="matrix-units" className="input h-8 w-20 py-1" defaultValue={art.unit}
-                        onBlur={(e) => setArticleUnit(art, e.target.value.trim())} />
+                      <input list="matrix-units" className="input input-sm w-20" defaultValue={art.unit}
+                        aria-label={`${art.name} - ${t('eventTabs.matrix.unit')}`}
+                        onKeyDown={enterBlurs} onBlur={(e) => setArticleUnit(art, e.target.value.trim())} />
                     ) : (
-                      <span className="text-muted">{art.unit}</span>
+                      <span className="w-12 text-muted">{art.unit}</span>
                     )}
-                    {isAdmin && <button className="text-danger" onClick={() => removeArticle(art.id)}><Trash2 size={14} /></button>}
+                    {isAdmin && <button className="btn-icon h-8 w-8 hover:text-danger" title={t('eventTabs.matrix.removeArticle')} aria-label={t('eventTabs.matrix.removeArticle')} onClick={() => removeArticle(art.id)}><Trash2 size={15} /></button>}
                   </span>
                 </li>
               ))}
               {recs.map((tr) => (
-                <li key={tr.id} className="flex items-center justify-between gap-2 py-1.5 text-sm">
-                  <span className="flex items-center gap-1 font-medium"><Wine size={14} className="text-accent" /> {tr.recipe?.name}</span>
+                <li key={tr.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 py-2 text-sm">
+                  <span className="flex min-w-[8rem] flex-1 items-center gap-1.5 font-medium"><Wine size={15} className="shrink-0 text-accent" /> {tr.recipe?.name}</span>
                   <span className="flex items-center gap-2">
                     {isAdmin ? (
-                      <input className="input h-8 w-20 py-1 text-right" type="number" min={0} defaultValue={tr.participantCount || ''}
-                        placeholder={String(effectiveParticipants)} onBlur={(e) => setRecipeCount(tr.id, +e.target.value)} />
+                      <input className="input input-sm tnum w-20 text-right" type="number" min={0} defaultValue={tr.participantCount || ''}
+                        aria-label={`${tr.recipe?.name ?? ''} - ${t('eventTabs.matrix.persons')}`}
+                        placeholder={String(effectiveParticipants)} onKeyDown={enterBlurs} onBlur={(e) => setRecipeCount(tr.id, +e.target.value)} />
                     ) : (
-                      <span className="inline-block w-20 text-right font-semibold tabular-nums">{tr.participantCount || effectiveParticipants}</span>
+                      <span className="tnum inline-block w-20 text-right font-display text-base font-semibold">{tr.participantCount || effectiveParticipants}</span>
                     )}
-                    <span className="text-muted">{t('menu.persons')}</span>
-                    {isAdmin && <button className="text-danger" onClick={() => removeRecipe(tr.id)}><Trash2 size={14} /></button>}
+                    <span className="w-12 text-muted">{t('menu.persons')}</span>
+                    {isAdmin && <button className="btn-icon h-8 w-8 hover:text-danger" title={t('eventTabs.matrix.removeArticle')} aria-label={t('eventTabs.matrix.removeArticle')} onClick={() => removeRecipe(tr.id)}><Trash2 size={15} /></button>}
                   </span>
                 </li>
               ))}
@@ -438,8 +525,8 @@ function NonVotedMatrix({ tab, isAdmin, effectiveParticipants, onChange }: Props
       })}
 
       {isAdmin && (
-        <div className="flex items-center gap-2">
-          <input className="input w-48" placeholder={t('lists.addSection')} value={newSection}
+        <div className="flex flex-wrap items-center gap-2">
+          <input className="input w-full sm:w-56" placeholder={t('lists.addSection')} aria-label={t('lists.addSection')} value={newSection}
             onChange={(e) => setNewSection(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addSection()} />
           <button className="btn-ghost" onClick={addSection}><Plus size={15} /> {t('lists.addSection')}</button>
         </div>
@@ -469,18 +556,18 @@ function AddToSection({ tab, section, cocktails, onAdded }: { tab: EventTab; sec
   }
 
   return (
-    <div className="mt-3 flex flex-wrap items-end gap-2 border-t border-border pt-3">
-      <IngredientInput className="input w-40" value={name} onChange={setName} onPickUnit={setUnit} onKeyDown={(e) => e.key === 'Enter' && addArticle()} />
-      <input list="matrix-units" className="input w-20" placeholder="unité" value={unit} onChange={(e) => setUnit(e.target.value)} />
-      <input className="input w-20" type="number" step="0.1" placeholder="qté" value={qty || ''} onChange={(e) => setQty(+e.target.value)} />
+    <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border pt-3">
+      <IngredientInput className="input w-44" value={name} onChange={setName} onPickUnit={setUnit} onKeyDown={(e) => e.key === 'Enter' && addArticle()} />
+      <input list="matrix-units" className="input w-20" placeholder={t('eventTabs.matrix.unit')} aria-label={t('eventTabs.matrix.unit')} value={unit} onChange={(e) => setUnit(e.target.value)} />
+      <input className="input tnum w-20" type="number" step="0.1" placeholder={t('eventTabs.matrix.quantity')} aria-label={t('eventTabs.matrix.quantity')} value={qty || ''} onChange={(e) => setQty(+e.target.value)} />
       <button className="btn-ghost" onClick={addArticle}><Plus size={15} /> {t('matrix.addArticle')}</button>
       {cocktails.length > 0 && section.toLowerCase().includes('cocktail') && (
-        <span className="ml-auto flex items-center gap-1">
+        <span className="flex items-center gap-1 sm:ml-auto">
           <select className="input w-40" value={cocktailId} onChange={(e) => setCocktailId(e.target.value)}>
-            <option value="">{t('lists.addCocktail')}…</option>
+            <option value="">{t('eventTabs.matrix.addCocktailPick')}…</option>
             {cocktails.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
-          <button className="btn-ghost" disabled={!cocktailId} onClick={addCocktail}><Wine size={15} /></button>
+          <button className="btn-ghost" disabled={!cocktailId} onClick={addCocktail} aria-label={t('lists.addCocktail')} title={t('lists.addCocktail')}><Wine size={15} /></button>
         </span>
       )}
     </div>

@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Check, ChefHat, ExternalLink, GripVertical, Loader2, Pencil, Plus, Sparkles, Trash2, Users, Wine, X } from 'lucide-react'
+import { Check, ChefHat, ExternalLink, GripVertical, Loader2, Pencil, Plus, Search, Sparkles, Trash2, Users, Wine, X } from 'lucide-react'
 import { DndContext, DragEndEvent, PointerSensor, useSensor, useSensors } from '@dnd-kit/core'
 import { SortableContext, arrayMove, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
@@ -11,6 +11,10 @@ import IngredientInput from '../components/IngredientInput'
 import UnitInput from '../components/UnitInput'
 import ImageUpload from '../components/ImageUpload'
 import Modal from '../components/Modal'
+import Field from '../components/ui/Field'
+import Menu from '../components/ui/Menu'
+import EmptyState from '../components/ui/EmptyState'
+import { useDialog, useToast } from '../components/ui/Feedback'
 import { COCKTAIL_BASES, isCocktail, isStaff } from '../lib/types'
 import type { Recipe, SiteConfig } from '../lib/types'
 
@@ -28,27 +32,32 @@ function SortableStep({
 }: {
   step: Step; index: number; placeholder: string; onChange: (v: string) => void; onRemove: () => void
 }) {
+  const { t } = useTranslation()
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: step.id })
   const style = { transform: CSS.Transform.toString(transform), transition, opacity: isDragging ? 0.5 : 1 }
   return (
-    <div ref={setNodeRef} style={style} className="flex items-center gap-2">
-      <button type="button" className="shrink-0 cursor-grab touch-none text-muted hover:text-fg active:cursor-grabbing" {...attributes} {...listeners}>
+    <div ref={setNodeRef} style={style} className="flex items-center gap-1.5">
+      <button type="button" className="btn-icon h-10 w-8 cursor-grab touch-none active:cursor-grabbing" aria-label={t('recipesx.dragStep')} {...attributes} {...listeners}>
         <GripVertical size={16} />
       </button>
-      <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-brand text-xs font-semibold text-brand-fg">{index + 1}</span>
+      <span className="tnum grid h-7 w-7 shrink-0 place-items-center rounded-full bg-brand/15 text-xs font-semibold text-brand">{index + 1}</span>
       <input className="input" value={step.text} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} />
-      <button type="button" className="btn-ghost" onClick={onRemove}><X size={15} /></button>
+      <button type="button" className="btn-icon" onClick={onRemove} aria-label={t('recipesx.removeStep')}><X size={16} /></button>
     </div>
   )
 }
 
 export default function RecipesPage({ cocktails = false }: { cocktails?: boolean }) {
   const { t } = useTranslation()
+  const { user } = useAuth()
+  const { confirm } = useDialog()
+  const { toast } = useToast()
   const [recipes, setRecipes] = useState<Recipe[]>([])
   const [showForm, setShowForm] = useState(false)
   const [editing, setEditing] = useState<Recipe | null>(null)
   const [selected, setSelected] = useState<Recipe | null>(null)
   const [tagFilter, setTagFilter] = useState('')
+  const [query, setQuery] = useState('')
 
   async function load() {
     setRecipes(await api.get<Recipe[]>('/recipes'))
@@ -58,65 +67,139 @@ export default function RecipesPage({ cocktails = false }: { cocktails?: boolean
 
   const visible = recipes.filter((r) => (cocktails ? isCocktail(r) : !isCocktail(r)))
   const tags = useMemo(() => [...new Set(visible.flatMap((r) => r.tags ?? []))].filter((tg) => tg !== 'cocktail').sort(), [visible])
-  const displayed = visible.filter((r) => tagFilter === '' || (r.tags ?? []).includes(tagFilter))
-  const showAside = tags.length > 0
+  const q = query.trim().toLowerCase()
+  const displayed = visible.filter((r) => (tagFilter === '' || (r.tags ?? []).includes(tagFilter)) && (q === '' || r.name.toLowerCase().includes(q)))
+  const filtering = tagFilter !== '' || q !== ''
+
+  function openCreate() { setEditing(null); setShowForm(true) }
+
+  async function removeRecipe(r: Recipe) {
+    const ok = await confirm({
+      title: t('recipesx.deleteTitle'),
+      message: t('common.confirmDelete', { name: r.name }),
+      confirmLabel: t('common.delete'),
+      danger: true,
+    })
+    if (!ok) return
+    await api.del(`/recipes/${r.id}`)
+    toast(t('recipesx.deleted'))
+    load()
+  }
+  async function approveRecipe(r: Recipe) {
+    await api.post(`/recipes/${r.id}/approve`)
+    toast(t('recipesx.approvedToast'))
+    load()
+  }
 
   return (
-    <div className={`grid gap-4 ${showAside ? 'md:grid-cols-[200px_1fr]' : ''}`}>
-      {/* Tag/base filter */}
-      {showAside && (
-        <aside className="card h-fit p-3">
-          <p className="mb-2 text-xs font-semibold uppercase text-muted">{cocktails ? t('recipes.base') : t('recipes.tags')}</p>
-          <ul className="space-y-1 text-sm">
-            <li><button className={`w-full rounded-lg px-2 py-1 text-left ${tagFilter === '' ? 'bg-brand text-brand-fg' : 'hover:bg-surface'}`} onClick={() => setTagFilter('')}>{t('recipes.allTags')}</button></li>
-            {tags.map((tg) => (
-              <li key={tg}><button className={`w-full rounded-lg px-2 py-1 text-left capitalize ${tagFilter === tg ? 'bg-brand text-brand-fg' : 'hover:bg-surface'}`} onClick={() => setTagFilter(tg)}>{tg}</button></li>
-            ))}
-          </ul>
-        </aside>
+    <div>
+      <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="page-title">{cocktails ? t('nav.cocktails') : t('recipes.title')}</h1>
+          <p className="text-muted">{cocktails ? t('recipesx.subtitleCocktails') : t('recipesx.subtitleRecipes')}</p>
+        </div>
+        <button className="btn-primary" onClick={openCreate}>
+          <Plus size={16} /> {cocktails ? t('recipes.createCocktail') : t('recipes.create')}
+        </button>
+      </div>
+
+      {visible.length > 0 && (
+        <div className="mb-5 flex flex-col gap-2 sm:flex-row">
+          <div className="relative flex-1">
+            <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
+            <input
+              className="input pl-9"
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={cocktails ? t('recipesx.searchCocktail') : t('recipesx.search')}
+              aria-label={cocktails ? t('recipesx.searchCocktail') : t('recipesx.search')}
+            />
+          </div>
+          {tags.length > 0 && (
+            <select
+              className="input sm:w-56"
+              value={tagFilter}
+              onChange={(e) => setTagFilter(e.target.value)}
+              aria-label={cocktails ? t('recipes.base') : t('recipes.tags')}
+            >
+              <option value="">{cocktails ? t('recipes.allBases') : t('recipes.allTags')}</option>
+              {tags.map((tg) => <option key={tg} value={tg}>{tg}</option>)}
+            </select>
+          )}
+        </div>
       )}
 
-      <div>
-        <div className="mb-6 flex items-center justify-between">
-          <h1 className="text-2xl font-bold">{cocktails ? t('nav.cocktails') : t('recipes.title')}</h1>
-          <button className="btn-primary" onClick={() => { setEditing(null); setShowForm(true) }}>
-            <Plus size={16} /> {cocktails ? t('recipes.createCocktail') : t('recipes.create')}
-          </button>
+      {visible.length === 0 ? (
+        <div className="card">
+          <EmptyState
+            icon={cocktails ? Wine : ChefHat}
+            title={cocktails ? t('recipesx.emptyCocktails') : t('recipesx.emptyRecipes')}
+            action={<button className="btn-primary" onClick={openCreate}><Plus size={16} /> {cocktails ? t('recipes.createCocktail') : t('recipes.create')}</button>}
+          >
+            {cocktails ? t('recipesx.emptyCocktailsHint') : t('recipesx.emptyRecipesHint')}
+          </EmptyState>
         </div>
-
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {displayed.map((r) => (
-            <button key={r.id} onClick={() => setSelected(r)} className="card relative block aspect-[4/3] overflow-hidden p-0 text-left transition hover:border-brand">
-              {r.photoUrl ? (
-                <img src={resolveAsset(r.photoUrl)} alt="" className="absolute inset-0 h-full w-full object-cover" />
-              ) : (
-                <div className="grid h-full place-items-center bg-surface">{isCocktail(r) ? <Wine className="text-muted" size={32} /> : <ChefHat className="text-muted" size={32} />}</div>
-              )}
-              <span className={`chip absolute right-2 top-2 ${r.approved ? 'text-success' : 'text-accent'} ${r.photoUrl ? 'bg-card/60 backdrop-blur-sm' : ''}`}>
-                {r.approved ? t('recipes.approved') : t('recipes.pending')}
-              </span>
-              <div className={`absolute inset-x-0 bottom-0 p-3 ${r.photoUrl ? 'bg-card/55 backdrop-blur-md' : ''}`}>
-                <h2 className="font-semibold">{r.name}</h2>
-                <p className="flex flex-wrap items-center gap-2 text-xs text-muted">
-                  <span className="flex items-center gap-1"><Users size={12} /> {r.basePersons}</span>
-                  {(r.tags ?? []).filter((tg) => tg !== 'cocktail').map((tg) => <span key={tg} className="capitalize">· {tg}</span>)}
-                  <span>· {r.ingredients?.length ?? 0} ingr.</span>
-                </p>
-              </div>
-            </button>
-          ))}
+      ) : displayed.length === 0 ? (
+        <div className="card">
+          <EmptyState
+            icon={Search}
+            title={t('recipesx.noResults')}
+            action={filtering ? <button className="btn-ghost" onClick={() => { setQuery(''); setTagFilter('') }}>{t('recipesx.resetFilters')}</button> : undefined}
+          />
         </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-4 min-[480px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {displayed.map((r) => {
+            const canEdit = isStaff(user) || r.createdBy === user?.id
+            const items = [
+              ...(isStaff(user) && !r.approved ? [{ label: t('recipes.approve'), icon: Check, onSelect: () => approveRecipe(r) }] : []),
+              { label: t('common.edit'), icon: Pencil, onSelect: () => { setEditing(r); setShowForm(true) } },
+              { label: t('common.delete'), icon: Trash2, danger: true, onSelect: () => removeRecipe(r) },
+            ]
+            const cats = (r.tags ?? []).filter((tg) => tg !== 'cocktail')
+            return (
+              <article key={r.id} className="card relative flex flex-col overflow-hidden transition-colors hover:border-fg/25">
+                <button type="button" onClick={() => setSelected(r)} className="block w-full text-left" aria-label={r.name}>
+                  <div className="aspect-[4/3] w-full bg-sunken">
+                    {r.photoUrl ? (
+                      <img src={resolveAsset(r.photoUrl)} alt="" loading="lazy" className="h-full w-full object-cover" />
+                    ) : (
+                      <div className="grid h-full place-items-center text-muted/70">{isCocktail(r) ? <Wine size={34} /> : <ChefHat size={34} />}</div>
+                    )}
+                  </div>
+                </button>
+                {canEdit && (
+                  <div className="absolute right-1.5 top-1.5 rounded-field bg-card/90 backdrop-blur-sm">
+                    <Menu items={items} />
+                  </div>
+                )}
+                <button type="button" onClick={() => setSelected(r)} className="flex flex-1 flex-col gap-2 p-3 text-left">
+                  <h2 className="font-display text-base font-semibold leading-snug">{r.name}</h2>
+                  <div className="flex flex-wrap gap-1.5">
+                    {cats.slice(0, 2).map((tg) => <span key={tg} className="chip capitalize">{tg}</span>)}
+                    <span className={`chip ${r.approved ? 'text-success' : 'text-accent'}`}>{r.approved ? t('recipes.approved') : t('recipes.pending')}</span>
+                  </div>
+                  <p className="tnum mt-auto flex items-center gap-3 text-xs text-muted">
+                    <span className="flex items-center gap-1"><Users size={12} /> {t('recipesx.persons', { count: r.basePersons })}</span>
+                    <span>{t('recipesx.ingredientsCount', { count: r.ingredients?.length ?? 0 })}</span>
+                  </p>
+                </button>
+              </article>
+            )
+          })}
+        </div>
+      )}
 
-        {selected && (
-          <RecipeDetail recipe={selected} onClose={() => setSelected(null)}
-            onEdit={() => { setEditing(selected); setSelected(null); setShowForm(true) }}
-            onChanged={() => { setSelected(null); load() }} />
-        )}
-        {showForm && (
-          <RecipeFormModal initial={editing} forceCocktail={cocktails} knownTags={tags}
-            onClose={() => setShowForm(false)} onSaved={() => { setShowForm(false); load() }} />
-        )}
-      </div>
+      {selected && (
+        <RecipeDetail recipe={selected} onClose={() => setSelected(null)}
+          onEdit={() => { setEditing(selected); setSelected(null); setShowForm(true) }}
+          onChanged={() => { setSelected(null); load() }} />
+      )}
+      {showForm && (
+        <RecipeFormModal initial={editing} forceCocktail={cocktails} knownTags={tags}
+          onClose={() => setShowForm(false)} onSaved={() => { setShowForm(false); load() }} />
+      )}
     </div>
   )
 }
@@ -124,21 +207,44 @@ export default function RecipesPage({ cocktails = false }: { cocktails?: boolean
 function RecipeDetail({ recipe, onClose, onEdit, onChanged }: { recipe: Recipe; onClose: () => void; onEdit: () => void; onChanged: () => void }) {
   const { t } = useTranslation()
   const { user } = useAuth()
+  const { confirm } = useDialog()
+  const { toast } = useToast()
   const canEdit = isStaff(user) || recipe.createdBy === user?.id
   const steps = (recipe.instructions ?? '').split('\n').map((l) => l.trim()).filter(Boolean)
 
-  async function approve() { await api.post(`/recipes/${recipe.id}/approve`); onChanged() }
+  async function approve() { await api.post(`/recipes/${recipe.id}/approve`); toast(t('recipesx.approvedToast')); onChanged() }
   async function remove() {
-    if (!confirm(t('common.confirmDelete', { name: recipe.name }))) return
+    const ok = await confirm({
+      title: t('recipesx.deleteTitle'),
+      message: t('common.confirmDelete', { name: recipe.name }),
+      confirmLabel: t('common.delete'),
+      danger: true,
+    })
+    if (!ok) return
     await api.del(`/recipes/${recipe.id}`)
+    toast(t('recipesx.deleted'))
     onChanged()
   }
 
   return (
-    <Modal title={recipe.name} onClose={onClose} wider>
-      {recipe.photoUrl && <img src={resolveAsset(recipe.photoUrl)} alt="" className="mb-4 aspect-[4/3] w-full rounded-lg object-cover" />}
-      <div className="mb-4 flex flex-wrap gap-2 text-xs">
-        <span className="chip"><Users size={12} /> {recipe.basePersons} {t('menu.persons')}</span>
+    <Modal
+      title={recipe.name}
+      onClose={onClose}
+      wider
+      footer={canEdit ? (
+        <>
+          <button className="btn-danger" onClick={remove}><Trash2 size={15} /> {t('common.delete')}</button>
+          <span className="flex-1" />
+          {isStaff(user) && !recipe.approved && (
+            <button className="btn-ghost text-success" onClick={approve}><Check size={15} /> {t('recipes.approve')}</button>
+          )}
+          <button className="btn-primary" onClick={onEdit}><Pencil size={15} /> {t('common.edit')}</button>
+        </>
+      ) : undefined}
+    >
+      {recipe.photoUrl && <img src={resolveAsset(recipe.photoUrl)} alt="" className="mb-4 aspect-[4/3] w-full rounded-card object-cover sm:max-h-80" />}
+      <div className="mb-5 flex flex-wrap gap-2">
+        <span className="chip tnum"><Users size={12} /> {recipe.basePersons} {t('menu.persons')}</span>
         {(recipe.tags ?? []).map((tg) => <span key={tg} className="chip capitalize">{tg}</span>)}
         <span className={`chip ${recipe.approved ? 'text-success' : 'text-accent'}`}>{recipe.approved ? t('recipes.approved') : t('recipes.pending')}</span>
         {recipe.sourceUrl && (
@@ -148,33 +254,23 @@ function RecipeDetail({ recipe, onClose, onEdit, onChanged }: { recipe: Recipe; 
         )}
       </div>
 
-      <h3 className="mb-2 font-semibold">{t('recipes.ingredients')}</h3>
-      <ul className="mb-5 grid gap-x-8 sm:grid-cols-2">
+      <h3 className="section-title mb-2">{t('recipes.ingredients')}</h3>
+      <ul className="mb-6 grid gap-x-8 sm:grid-cols-2">
         {recipe.ingredients?.map((ri) => (
-          <li key={ri.id} className="flex justify-between gap-3 border-b border-border py-1.5 text-sm">
+          <li key={ri.id} className="flex justify-between gap-3 border-b border-border py-2 text-sm">
             <span>{ri.ingredient?.canonicalName}</span>
-            <span className="shrink-0 text-muted tabular-nums">{ri.quantity} {ri.unit}</span>
+            <span className="tnum shrink-0 text-muted">{ri.quantity} {ri.unit}</span>
           </li>
         ))}
       </ul>
 
       {steps.length > 0 && (
         <>
-          <h3 className="mb-2 font-semibold">{t('recipes.instructions')}</h3>
-          <ol className="list-decimal space-y-2 pl-5 text-sm leading-relaxed marker:font-semibold marker:text-brand">
+          <h3 className="section-title mb-2">{t('recipes.instructions')}</h3>
+          <ol className="list-decimal space-y-2.5 pl-5 text-sm leading-relaxed marker:font-semibold marker:text-brand">
             {steps.map((step, i) => <li key={i}>{step}</li>)}
           </ol>
         </>
-      )}
-
-      {canEdit && (
-        <div className="mt-6 flex flex-wrap justify-end gap-2 border-t border-border pt-4">
-          {isStaff(user) && !recipe.approved && (
-            <button className="btn-ghost text-success" onClick={approve}><Check size={15} /> {t('recipes.approve')}</button>
-          )}
-          <button className="btn-ghost" onClick={onEdit}><Pencil size={15} /> {t('common.edit')}</button>
-          <button className="btn-ghost text-danger" onClick={remove}><Trash2 size={15} /> {t('common.delete')}</button>
-        </div>
       )}
     </Modal>
   )
@@ -184,19 +280,35 @@ function TagSelector({ tags, onChange, options = PREDEFINED_TAGS }: { tags: stri
   const { t } = useTranslation()
   const [custom, setCustom] = useState('')
   function toggle(tag: string) { onChange(tags.includes(tag) ? tags.filter((x) => x !== tag) : [...tags, tag]) }
+  function addCustom() { if (custom.trim()) { toggle(custom.trim().toLowerCase()); setCustom('') } }
   const all = [...options, ...tags.filter((x) => x !== 'cocktail' && !options.includes(x))]
   return (
     <div>
       <div className="flex flex-wrap gap-2">
-        {all.map((tag) => (
-          <label key={tag} className={`chip cursor-pointer capitalize ${tags.includes(tag) ? 'bg-brand text-brand-fg' : ''}`}>
-            <input type="checkbox" className="hidden" checked={tags.includes(tag)} onChange={() => toggle(tag)} /> {tag}
-          </label>
-        ))}
+        {all.map((tag) => {
+          const on = tags.includes(tag)
+          return (
+            <button
+              key={tag}
+              type="button"
+              aria-pressed={on}
+              onClick={() => toggle(tag)}
+              className={`chip min-h-[34px] cursor-pointer px-3 capitalize transition-colors ${on ? 'bg-brand text-brand-fg' : 'hover:bg-border'}`}
+            >
+              {on && <Check size={12} />} {tag}
+            </button>
+          )
+        })}
       </div>
       <div className="mt-2 flex gap-2">
-        <input className="input w-40" placeholder={t('recipes.addTag')} value={custom} onChange={(e) => setCustom(e.target.value)} />
-        <button type="button" className="btn-ghost" onClick={() => { if (custom.trim()) { toggle(custom.trim().toLowerCase()); setCustom('') } }}><Plus size={15} /></button>
+        <input
+          className="input input-sm w-40"
+          placeholder={t('recipes.addTag')}
+          value={custom}
+          onChange={(e) => setCustom(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addCustom() } }}
+        />
+        <button type="button" className="btn-ghost btn-sm" onClick={addCustom} aria-label={t('recipesx.addTagBtn')}><Plus size={15} /></button>
       </div>
     </div>
   )
@@ -204,6 +316,9 @@ function TagSelector({ tags, onChange, options = PREDEFINED_TAGS }: { tags: stri
 
 function RecipeFormModal({ initial, forceCocktail, knownTags, onClose, onSaved }: { initial: Recipe | null; forceCocktail: boolean; knownTags: string[]; onClose: () => void; onSaved: () => void }) {
   const { t } = useTranslation()
+  const { user } = useAuth()
+  const { toast } = useToast()
+  const [saving, setSaving] = useState(false)
   const [name, setName] = useState(initial?.name ?? '')
   const [basePersons, setBasePersons] = useState(initial?.basePersons ?? (forceCocktail ? 1 : 6))
   const [photoUrl, setPhotoUrl] = useState(initial?.photoUrl ?? '')
@@ -228,6 +343,9 @@ function RecipeFormModal({ initial, forceCocktail, knownTags, onClose, onSaved }
       ? initial.ingredients.map((ri) => ({ name: ri.ingredient?.canonicalName ?? '', quantity: ri.quantity, unit: ri.unit }))
       : [{ name: '', quantity: 0, unit: '' }],
   )
+  // Keep one empty row at the end of the list, always ready for the next ingredient.
+  const spare = (list: DraftIngredient[]) => (list.length && !list[list.length - 1].name.trim() ? list : [...list, { name: '', quantity: 0, unit: '' }])
+  useEffect(() => { setIngredients((l) => spare(l)) }, [])
 
   // AI import from a URL (only when an AI provider is configured, on creation).
   const [aiEnabled, setAiEnabled] = useState(false)
@@ -257,7 +375,7 @@ function RecipeFormModal({ initial, forceCocktail, knownTags, onClose, onSaved }
         if (d.name) setName(d.name)
         if (d.basePersons) setBasePersons(d.basePersons)
         if (d.photoUrl) setPhotoUrl(d.photoUrl)
-        if (d.ingredients?.length) setIngredients(d.ingredients.map((i) => ({ name: i.name ?? '', quantity: i.quantity ?? 0, unit: i.unit ?? '' })))
+        if (d.ingredients?.length) setIngredients(spare(d.ingredients.map((i) => ({ name: i.name ?? '', quantity: i.quantity ?? 0, unit: i.unit ?? '' }))))
         if (d.steps?.length) setSteps(d.steps.map((s) => newStep(s)))
       } else {
         setImportError(res.error ?? t('recipes.importFailed'))
@@ -272,94 +390,147 @@ function RecipeFormModal({ initial, forceCocktail, knownTags, onClose, onSaved }
   }
 
   function setIng(i: number, patch: Partial<DraftIngredient>) {
-    setIngredients((list) => list.map((it, idx) => (idx === i ? { ...it, ...patch } : it)))
+    setIngredients((list) => spare(list.map((it, idx) => (idx === i ? { ...it, ...patch } : it))))
   }
   function setStep(id: string, val: string) { setSteps((list) => list.map((s) => (s.id === id ? { ...s, text: val } : s))) }
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
+    if (saving) return
     const finalTags = forceCocktail && !tags.includes('cocktail') ? ['cocktail', ...tags] : tags
     const body = {
       name, basePersons, coefficient: 1, photoUrl, sourceUrl, tags: finalTags,
       instructions: steps.map((s) => s.text.trim()).filter(Boolean).join('\n'),
       ingredients: ingredients.filter((i) => i.name.trim()),
     }
-    if (initial) await api.patch(`/recipes/${initial.id}`, body)
-    else await api.post('/recipes', body)
+    setSaving(true)
+    try {
+      if (initial) await api.patch(`/recipes/${initial.id}`, body)
+      else await api.post('/recipes', body)
+    } finally {
+      setSaving(false)
+    }
+    toast(initial ? t('recipesx.saved') : t('recipesx.created'))
     onSaved()
   }
 
+  const title = initial
+    ? (forceCocktail ? t('recipesx.editCocktailTitle') : t('recipesx.editTitle'))
+    : forceCocktail ? t('recipes.createCocktail') : t('recipes.create')
+  const submitLabel = initial
+    ? (forceCocktail ? t('recipesx.saveCocktail') : t('recipesx.save'))
+    : !isStaff(user) ? t('recipes.submitForApproval')
+    : forceCocktail ? t('recipesx.createCocktailBtn') : t('recipesx.createBtn')
+
   return (
-    <Modal title={initial ? t('common.edit') : forceCocktail ? t('recipes.createCocktail') : t('recipes.create')} onClose={onClose} wide>
-      <form onSubmit={onSubmit} className="space-y-4">
+    <Modal
+      title={title}
+      onClose={onClose}
+      wide
+      footer={
+        <>
+          {!initial && !isStaff(user) && <p className="mr-auto text-xs text-muted">{t('recipesx.approvalNote')}</p>}
+          <button type="button" className="btn-ghost" onClick={onClose}>{t('common.cancel')}</button>
+          <button type="submit" form="recipe-form" className="btn-primary" disabled={saving}>
+            {saving && <Loader2 size={15} className="animate-spin" />} {submitLabel}
+          </button>
+        </>
+      }
+    >
+      <form id="recipe-form" onSubmit={onSubmit} className="space-y-8">
         {aiEnabled && !initial && (
-          <div className="rounded-lg border border-dashed border-border p-3">
-            <label className="label flex items-center gap-1"><Sparkles size={14} className="text-brand" /> {t('recipes.importTitle')}</label>
-            <div className="flex gap-2">
-              <input className="input" type="url" placeholder="https://…" value={importUrl} onChange={(e) => setImportUrl(e.target.value)} disabled={importing} />
-              <button type="button" className="btn-ghost whitespace-nowrap" onClick={importFromUrl} disabled={importing || !importUrl.trim()}>
+          <section className="rounded-card border border-brand/30 bg-brand/5 p-4">
+            <h3 className="flex items-center gap-2 font-display text-base font-semibold">
+              <Sparkles size={16} className="text-brand" /> {t('recipes.importTitle')}
+            </h3>
+            <p className="mb-3 mt-0.5 text-sm text-muted">{t('recipesx.importHint')}</p>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <input className="input" type="url" aria-label={t('recipes.importTitle')} placeholder="https://…" value={importUrl} onChange={(e) => setImportUrl(e.target.value)} disabled={importing} />
+              <button type="button" className="btn-primary" onClick={importFromUrl} disabled={importing || !importUrl.trim()}>
                 {importing ? <Loader2 size={15} className="animate-spin" /> : <Sparkles size={15} />} {t('recipes.import')}
               </button>
             </div>
             {importing && (
               <div className="mt-3">
-                <div className="h-2 w-full overflow-hidden rounded-full bg-surface">
+                <div className="h-2 w-full overflow-hidden rounded-full bg-sunken">
                   <div className="h-2 rounded-full bg-brand transition-all duration-500" style={{ width: `${Math.round(progress)}%` }} />
                 </div>
-                <p className="mt-1 text-xs text-muted">{t('recipes.importing')} {Math.round(progress)}%</p>
+                <p className="tnum mt-1 text-xs text-muted">{t('recipes.importing')} {Math.round(progress)}%</p>
               </div>
             )}
-            {importError && <p className="mt-2 text-xs text-danger">{importError}</p>}
-          </div>
+            {importError && <p className="field-error">{importError}</p>}
+          </section>
         )}
-        <div className="grid gap-4 sm:grid-cols-3">
-          <div className="sm:col-span-2">
-            <label className="label">{t('recipes.name')}</label>
-            <input className="input" value={name} onChange={(e) => setName(e.target.value)} required />
+
+        <section className="space-y-4">
+          <h3 className="section-title">{t('recipesx.sectionInfo')}</h3>
+          <div className="grid gap-4 sm:grid-cols-[1fr_160px]">
+            <Field label={t('recipes.name')} hint={t('recipesx.nameHint')}>
+              <input className="input" value={name} onChange={(e) => setName(e.target.value)} required />
+            </Field>
+            <Field label={t('recipes.basePersons')} hint={t('recipesx.personsHint')}>
+              <input className="input tnum" type="number" inputMode="numeric" min={1} value={basePersons} onChange={(e) => setBasePersons(+e.target.value)} />
+            </Field>
           </div>
-          <div>
-            <label className="label">{t('recipes.basePersons')}</label>
-            <input className="input" type="number" min={1} value={basePersons} onChange={(e) => setBasePersons(+e.target.value)} />
+          <Field label={forceCocktail ? t('recipes.base') : t('recipes.tags')} hint={forceCocktail ? t('recipesx.basesHint') : t('recipesx.tagsHint')}>
+            <div>
+              <TagSelector
+                tags={tags} onChange={setTags}
+                options={[...new Set([...(forceCocktail ? COCKTAIL_BASES : PREDEFINED_TAGS), ...knownTags])]}
+              />
+            </div>
+          </Field>
+        </section>
+
+        <section className="space-y-4">
+          <h3 className="section-title">{t('recipesx.sectionPhoto')}</h3>
+          <Field label={t('profile.photo')}>
+            <div><ImageUpload value={photoUrl} onChange={setPhotoUrl} /></div>
+          </Field>
+          <Field label={t('recipes.sourceUrl')} hint={t('recipesx.sourceHint')}>
+            <input className="input" type="url" placeholder="https://…" value={sourceUrl} onChange={(e) => setSourceUrl(e.target.value)} />
+          </Field>
+        </section>
+
+        <section>
+          <h3 className="section-title">{t('recipesx.sectionIngredients')}</h3>
+          <p className="mb-3 text-sm text-muted">{t('recipesx.ingredientsHint')}</p>
+          <div className="mb-1 hidden grid-cols-[1fr_88px_120px_40px] gap-2 px-0.5 text-xs font-semibold text-muted sm:grid">
+            <span>{t('recipesx.ingredientName')}</span><span>{t('recipesx.quantity')}</span><span>{t('recipesx.unit')}</span><span />
           </div>
-        </div>
-
-        <div>
-          <label className="label">{forceCocktail ? t('recipes.base') : t('recipes.tags')}</label>
-          <TagSelector
-            tags={tags} onChange={setTags}
-            options={[...new Set([...(forceCocktail ? COCKTAIL_BASES : PREDEFINED_TAGS), ...knownTags])]}
-          />
-        </div>
-
-        <div>
-          <label className="label">{t('profile.photo')}</label>
-          <ImageUpload value={photoUrl} onChange={setPhotoUrl} />
-        </div>
-
-        <div>
-          <label className="label">{t('recipes.sourceUrl')}</label>
-          <input className="input" type="url" placeholder="https://…" value={sourceUrl} onChange={(e) => setSourceUrl(e.target.value)} />
-        </div>
-
-        <div>
-          <label className="label">{t('recipes.ingredients')}</label>
-          <div className="space-y-2">
+          <div className="space-y-3 sm:space-y-2">
             {ingredients.map((ing, i) => (
-              <div key={i} className="grid grid-cols-[1fr_80px_100px_auto] gap-2">
-                <IngredientInput value={ing.name} onChange={(v) => setIng(i, { name: v })} onPickUnit={(u) => setIng(i, { unit: u })} />
-                <input className="input" type="number" step="0.1" placeholder="qté" value={ing.quantity || ''} onChange={(e) => setIng(i, { quantity: +e.target.value })} />
+              <div key={i} className="grid grid-cols-[1fr_1fr_40px] gap-2 sm:grid-cols-[1fr_88px_120px_40px]">
+                <div className="col-span-3 sm:col-span-1">
+                  <IngredientInput value={ing.name} onChange={(v) => setIng(i, { name: v })} onPickUnit={(u) => setIng(i, { unit: u })} />
+                </div>
+                <input
+                  className="input tnum"
+                  type="number"
+                  inputMode="decimal"
+                  step="0.1"
+                  placeholder={t('recipesx.quantity')}
+                  aria-label={t('recipesx.quantity')}
+                  value={ing.quantity || ''}
+                  onChange={(e) => setIng(i, { quantity: +e.target.value })}
+                />
                 <UnitInput value={ing.unit} onChange={(v) => setIng(i, { unit: v })} ingredientName={ing.name} />
-                <button type="button" className="btn-ghost" onClick={() => setIngredients((l) => l.filter((_, idx) => idx !== i))}><Trash2 size={15} /></button>
+                <button
+                  type="button"
+                  className="btn-icon"
+                  aria-label={t('recipesx.removeIngredient')}
+                  onClick={() => setIngredients((l) => spare(l.filter((_, idx) => idx !== i)))}
+                >
+                  <Trash2 size={16} />
+                </button>
               </div>
             ))}
           </div>
-          <button type="button" className="btn-ghost mt-2" onClick={() => setIngredients((l) => [...l, { name: '', quantity: 0, unit: '' }])}>
-            <Plus size={15} /> {t('recipes.addIngredient')}
-          </button>
-        </div>
+        </section>
 
-        <div>
-          <label className="label">{t('recipes.instructions')} <span className="text-xs font-normal text-muted">({t('recipes.oneStepPerLine')})</span></label>
+        <section>
+          <h3 className="section-title">{t('recipesx.sectionSteps')}</h3>
+          <p className="mb-3 text-sm text-muted">{t('recipesx.stepsHint')}</p>
           <DndContext sensors={stepSensors} onDragEnd={onStepDragEnd}>
             <SortableContext items={steps.map((s) => s.id)} strategy={verticalListSortingStrategy}>
               <div className="space-y-2">
@@ -376,13 +547,8 @@ function RecipeFormModal({ initial, forceCocktail, knownTags, onClose, onSaved }
               </div>
             </SortableContext>
           </DndContext>
-          <button type="button" className="btn-ghost mt-2" onClick={() => setSteps((l) => [...l, newStep('')])}><Plus size={15} /> {t('recipes.addStep')}</button>
-        </div>
-
-        <div className="flex justify-end gap-2">
-          <button type="button" className="btn-ghost" onClick={onClose}>{t('common.cancel')}</button>
-          <button className="btn-primary">{initial ? t('common.save') : t('recipes.submitForApproval')}</button>
-        </div>
+          <button type="button" className="btn-quiet mt-2" onClick={() => setSteps((l) => [...l, newStep('')])}><Plus size={15} /> {t('recipes.addStep')}</button>
+        </section>
       </form>
     </Modal>
   )

@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next'
+import Field from './ui/Field'
 
 // isStrongPassword enforces: ≥8 chars, a lowercase, an uppercase, a digit and a
 // special character. Mirrors the server-side check.
@@ -25,16 +26,12 @@ export default function PasswordFields({
   const mismatch = confirm.length > 0 && confirm !== password
   return (
     <>
-      <div>
-        <label className="label">{t('auth.password')}</label>
+      <Field label={t('auth.password')} hint={weak ? undefined : t('auth.passwordRules')} error={weak ? t('auth.passwordRules') : undefined}>
         <input className="input" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
-      </div>
-      <div>
-        <label className="label">{t('auth.confirmPassword')}</label>
+      </Field>
+      <Field label={t('auth.confirmPassword')} error={mismatch ? t('auth.passwordMismatch') : undefined}>
         <input className="input" type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} required />
-      </div>
-      <p className={`text-xs ${weak ? 'text-danger' : 'text-muted'}`}>{t('auth.passwordRules')}</p>
-      {mismatch && <p className="text-xs text-danger">{t('auth.passwordMismatch')}</p>}
+      </Field>
     </>
   )
 }

@@ -7,6 +7,7 @@ import { displayName } from '../lib/types'
 import type { IbanRequest } from '../lib/types'
 import Modal from './Modal'
 import Avatar from './Avatar'
+import EmptyState from './ui/EmptyState'
 
 // IbanRequestsBell shows incoming IBAN access requests with a badge; tapping it
 // opens a list to accept or deny each one.
@@ -32,29 +33,35 @@ export default function IbanRequestsBell() {
     <>
       <button
         onClick={() => setOpen(true)}
-        className="relative rounded-lg px-2 py-1 text-muted hover:text-fg"
+        className="btn-icon relative"
         title={t('iban.requestsTitle')}
         aria-label={t('iban.requestsTitle')}
       >
         <Bell size={18} />
         {count > 0 && (
-          <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-danger px-1 text-[10px] font-bold text-white">
+          <span className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-danger px-1 text-[10px] font-bold text-white">
             {count}
           </span>
         )}
       </button>
       {open && (
-        <Modal title={t('iban.requestsTitle')} onClose={() => setOpen(false)}>
+        <Modal
+          title={t('iban.requestsTitle')}
+          onClose={() => setOpen(false)}
+          footer={<button type="button" className="btn-ghost" onClick={() => setOpen(false)}>{t('common.close')}</button>}
+        >
           {reqs.length === 0 ? (
-            <p className="text-sm text-muted">{t('iban.noRequests')}</p>
+            <EmptyState icon={Bell} title={t('iban.noRequests')} className="py-6" />
           ) : (
-            <ul className="space-y-2">
+            <ul className="divide-y divide-border">
               {reqs.map((req) => (
-                <li key={req.id} className="flex items-center gap-2 rounded-lg bg-surface px-2 py-2 text-sm">
-                  <Avatar user={req.requester} size={28} />
-                  <span className="min-w-0 flex-1 truncate">{t('iban.requestsFrom', { name: displayName(req.requester) })}</span>
-                  <button onClick={() => accept(req.id)} className="btn-ghost text-success" title={t('iban.accept')}><Check size={16} /></button>
-                  <button onClick={() => deny(req.id)} className="btn-ghost text-danger" title={t('iban.deny')}><X size={16} /></button>
+                <li key={req.id} className="flex flex-wrap items-center gap-3 py-3 text-sm">
+                  <Avatar user={req.requester} size={36} />
+                  <span className="min-w-0 flex-1 basis-40">{t('iban.requestsFrom', { name: displayName(req.requester) })}</span>
+                  <span className="flex gap-2">
+                    <button onClick={() => deny(req.id)} className="btn-ghost"><X size={16} /> {t('iban.deny')}</button>
+                    <button onClick={() => accept(req.id)} className="btn-primary"><Check size={16} /> {t('iban.accept')}</button>
+                  </span>
                 </li>
               ))}
             </ul>

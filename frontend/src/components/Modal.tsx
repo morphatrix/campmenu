@@ -1,42 +1,67 @@
-import { ReactNode } from 'react'
+import { ReactNode, useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
 
-// Simple centered modal with a backdrop. Closes via the X or a form's own
-// cancel button only — not on a backdrop click, which used to silently
-// discard whatever the user had typed on an accidental click just outside
-// the card.
+// Modal: full-screen sheet on phones, centered card on larger screens.
+// Closes via the X, Escape or the form's own cancel button only, never on a
+// backdrop click (that used to silently discard what the user had typed).
+// Rendered in a portal to <body> so a blurred sticky header cannot become the
+// containing block of this fixed overlay.
+// `footer` holds the action buttons: primary on the right, exact action label.
 export default function Modal({
   title,
   onClose,
   children,
+  footer,
   wide,
   wider,
 }: {
   title?: string
   onClose: () => void
   children: ReactNode
+  footer?: ReactNode
   wide?: boolean
   wider?: boolean
 }) {
-  const maxW = wider ? 'max-w-3xl' : wide ? 'max-w-2xl' : 'max-w-md'
-  // Scroll lives on the outer container; the inner flex uses min-h-full so the
-  // modal is centered when short but, when taller than the viewport, grows and
-  // stays fully scrollable from the very top (avoids the items-center clipping bug).
-  // Render through a portal to <body>: a sticky/blurred header (backdrop-filter)
-  // would otherwise become the containing block for this fixed overlay and clip
-  // it to the header instead of the viewport.
+  const maxW = wider ? 'sm:max-w-3xl' : wide ? 'sm:max-w-2xl' : 'sm:max-w-md'
+
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.key === 'Escape') onClose()
+    }
+    document.addEventListener('keydown', onKey)
+    const prev = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      document.body.style.overflow = prev
+    }
+  }, [onClose])
+
   return createPortal(
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-black/50">
-      <div className="flex min-h-full items-center justify-center p-4">
-        <div className={`card w-full ${maxW} p-6`}>
-          <div className="sticky -top-6 z-10 -mx-6 -mt-6 mb-4 flex items-center justify-between border-b border-border bg-card px-6 py-3">
-            {title ? <h2 className="text-lg font-semibold">{title}</h2> : <span />}
-            <button onClick={onClose} className="text-muted hover:text-fg" aria-label="close">
+    <div className="fixed inset-0 z-50 bg-black/45 sm:overflow-y-auto" role="dialog" aria-modal="true" aria-label={title}>
+      <div className="flex h-full sm:h-auto sm:min-h-full sm:items-center sm:justify-center sm:p-6">
+        <div
+          className={`anim-sheet flex h-full w-full flex-col bg-card sm:h-auto sm:max-h-none sm:rounded-sheet sm:border sm:border-border sm:shadow-float ${maxW}`}
+        >
+          <div
+            className="sticky top-0 z-10 flex items-center gap-3 border-b border-border bg-card px-5 py-3 sm:rounded-t-sheet"
+            style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}
+          >
+            {title ? <h2 className="min-w-0 flex-1 truncate font-display text-xl font-semibold">{title}</h2> : <span className="flex-1" />}
+            <button type="button" onClick={onClose} className="btn-icon -mr-2" aria-label="close">
               <X size={20} />
             </button>
           </div>
-          {children}
+          <div className="flex-1 overflow-y-auto px-5 py-5 sm:overflow-visible">{children}</div>
+          {footer && (
+            <div
+              className="sticky bottom-0 flex flex-wrap items-center justify-end gap-2 border-t border-border bg-card px-5 py-3 sm:rounded-b-sheet"
+              style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}
+            >
+              {footer}
+            </div>
+          )}
         </div>
       </div>
     </div>,

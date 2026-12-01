@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Search, Store } from 'lucide-react'
+import { Search, Store, ShoppingBasket } from 'lucide-react'
+import EmptyState from '../ui/EmptyState'
 import { api } from '../../lib/api'
 import { useLive } from '../../context/LiveContext'
 import { displayName } from '../../lib/types'
@@ -105,18 +106,31 @@ export default function ShoppingTab({ event }: { event: Event }) {
     return [...map.entries()].sort((a, b) => (a[0] === '' ? -1 : b[0] === '' ? 1 : a[0].localeCompare(b[0])))
   }, [filtered, sortMode, byAisle, t, i18n.language, event.startDate])
 
-  if (lines.length === 0) return <p className="text-muted">{t('shopping.empty')}</p>
+  if (lines.length === 0) return <EmptyState icon={ShoppingBasket} title={t('shopping.empty')} className="card" />
+
+  const doneCount = lines.filter((l) => l.bought).length
+  const pct = Math.round((doneCount / lines.length) * 100)
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="relative w-full max-w-xs">
-          <Search size={15} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted" />
-          <input className="input h-9 pl-8" placeholder={t('shopping.search')} value={search} onChange={(e) => setSearch(e.target.value)} />
+    <div className="space-y-5">
+      <div className="card p-4">
+        <div className="mb-2 flex items-baseline justify-between gap-3">
+          <h2 className="section-title">{t('shopping.title')}</h2>
+          <span className="tnum text-sm font-semibold">{t('eventTabs.shopping.progress', { done: doneCount, total: lines.length })}</span>
         </div>
-        <div className="flex items-center gap-2">
-          <label className="text-xs text-muted">{t('shopping.sortBy')}</label>
-          <select className="input h-9 py-1 text-sm" value={sortMode} onChange={(e) => setSortMode(e.target.value as SortMode)}>
+        <div className="h-2 overflow-hidden rounded-full bg-sunken" role="progressbar" aria-valuemin={0} aria-valuemax={lines.length} aria-valuenow={doneCount}>
+          <div className="h-full rounded-full bg-success transition-[width]" style={{ width: `${pct}%` }} />
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="relative w-full sm:max-w-xs">
+          <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
+          <input className="input pl-9" placeholder={t('shopping.search')} aria-label={t('shopping.search')} value={search} onChange={(e) => setSearch(e.target.value)} />
+        </div>
+        <div className="flex w-full items-center gap-2 sm:w-auto">
+          <label htmlFor="shopping-sort" className="shrink-0 text-sm text-muted">{t('shopping.sortBy')}</label>
+          <select id="shopping-sort" className="input min-w-0 flex-1 sm:w-auto sm:flex-none" value={sortMode} onChange={(e) => setSortMode(e.target.value as SortMode)}>
             <option value="category">{t('shopping.sortCategory')}</option>
             <option value="day">{t('shopping.sortDay')}</option>
             <option value="alpha">{t('shopping.sortAlpha')}</option>
@@ -124,64 +138,71 @@ export default function ShoppingTab({ event }: { event: Event }) {
           </select>
           {aiEnabled && sortMode === 'category' && (
             <button
+              type="button"
+              aria-pressed={byAisle}
               onClick={() => setByAisle((v) => !v)}
-              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium ${byAisle ? 'border-brand bg-brand text-brand-fg' : 'border-border bg-surface text-muted'}`}
+              className={`btn min-h-[40px] shrink-0 border px-3 ${byAisle ? 'border-brand bg-brand text-brand-fg' : 'border-border bg-card text-muted hover:text-fg'}`}
             >
-              <Store size={13} /> {t('shopping.byAisle')}
+              <Store size={14} /> {t('shopping.byAisle')}
             </button>
           )}
         </div>
       </div>
-      {groups.length === 0 && <p className="text-muted">{t('shopping.noResults')}</p>}
-      {groups.map(([label, items]) => (
-        <section key={label || '__general__'}>
-          {sortMode !== 'alpha' && <h3 className="mb-2 font-semibold">{label || t('shopping.general')}</h3>}
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[720px] border-collapse text-sm">
-              <thead>
-                <tr className="text-left text-muted">
-                  <th className="p-2"></th>
-                  <th className="p-2">{t('shopping.ingredient')}</th>
-                  <th className="p-2 text-right">{t('shopping.quantity')}</th>
-                  <th className="p-2" />
-                  <th className="p-2">{t('shopping.supply')}</th>
-                  <th className="p-2">{t('shopping.observation')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {items.map(({ line, qty, dayKey }, i) => {
-                  const rowBought = dayKey ? isDaySegmentBought(line, dayKey) : line.bought
-                  function onCheck(checked: boolean) {
-                    const boughtQuantity = dayKey ? toggleDaySegment(line, dayKey, checked) : (checked ? line.quantity : 0)
-                    update(line, { boughtQuantity })
-                  }
-                  return (
-                    <tr key={`${label}|${line.name}|${line.unit}|${i}`} className={`border-t border-border ${rowBought ? 'opacity-50' : ''}`}>
-                      <td className="p-2 text-center">
-                        <input type="checkbox" checked={rowBought} onChange={(e) => onCheck(e.target.checked)} title={t('shopping.bought')} />
-                      </td>
-                      <td className="p-2 font-medium">{line.name}</td>
-                      <td className="p-2 text-right tabular-nums">{qty}</td>
-                      <td className="p-2 pl-1 text-left text-muted">
-                        {line.unit}
-                        {sortMode !== 'day' && line.boughtQuantity > 0 && !line.bought && (
-                          <span className="ml-1 text-xs text-accent">{t('shopping.outOf', { n: line.quantity, unit: line.unit })}</span>
-                        )}
-                      </td>
-                      <td className="p-2">
-                        <SupplySelect line={line} participants={participants} onUpdate={(patch) => update(line, patch)} />
-                      </td>
-                      <td className="p-2">
-                        <input className="input h-8 py-1" defaultValue={line.observation} onBlur={(e) => update(line, { observation: e.target.value })} />
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      ))}
+      {groups.length === 0 && <EmptyState icon={Search} title={t('shopping.noResults')} className="card" />}
+      {groups.map(([label, items]) => {
+        const groupDone = items.filter(({ line, dayKey }) => (dayKey ? isDaySegmentBought(line, dayKey) : line.bought)).length
+        return (
+          <section key={label || '__general__'} className="card overflow-hidden">
+            {sortMode !== 'alpha' && (
+              <header className="flex items-center justify-between gap-3 border-b border-border bg-sunken/50 px-4 py-2.5">
+                <h3 className="section-title text-base">{label || t('shopping.general')}</h3>
+                <span className="tnum text-xs font-semibold text-muted">{t('eventTabs.shopping.groupProgress', { done: groupDone, total: items.length })}</span>
+              </header>
+            )}
+            <ul className="divide-y divide-border">
+              {items.map(({ line, qty, dayKey }, i) => {
+                const rowBought = dayKey ? isDaySegmentBought(line, dayKey) : line.bought
+                function onCheck(checked: boolean) {
+                  const boughtQuantity = dayKey ? toggleDaySegment(line, dayKey, checked) : (checked ? line.quantity : 0)
+                  update(line, { boughtQuantity })
+                }
+                return (
+                  <li
+                    key={`${label}|${line.name}|${line.unit}|${i}`}
+                    className="grid grid-cols-[44px_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-2 px-2 py-1.5 md:grid-cols-[44px_minmax(0,1fr)_auto_190px_220px] md:px-3"
+                  >
+                    <label className="flex h-11 w-11 cursor-pointer items-center justify-center" title={t('shopping.bought')}>
+                      <input
+                        type="checkbox" className="h-6 w-6 cursor-pointer accent-brand"
+                        checked={rowBought} aria-label={t('eventTabs.shopping.check', { name: line.name })}
+                        onChange={(e) => onCheck(e.target.checked)}
+                      />
+                    </label>
+                    <span className={`min-w-0 font-medium [overflow-wrap:anywhere] ${rowBought ? 'text-muted line-through' : ''}`}>{line.name}</span>
+                    <span className={`flex items-baseline justify-end gap-1 whitespace-nowrap pr-1 ${rowBought ? 'text-muted' : ''}`}>
+                      <span className="tnum font-display text-base font-semibold">{qty}</span>
+                      <span className="text-sm text-muted">{line.unit}</span>
+                      {sortMode !== 'day' && line.boughtQuantity > 0 && !line.bought && (
+                        <span className="ml-1 text-xs text-accent">{t('shopping.outOf', { n: line.quantity, unit: line.unit })}</span>
+                      )}
+                    </span>
+                    <div className="col-span-2 col-start-2 md:col-span-1 md:col-start-auto">
+                      <SupplySelect line={line} participants={participants} onUpdate={(patch) => update(line, patch)} />
+                    </div>
+                    <div className="col-span-2 col-start-2 pb-1 md:col-span-1 md:col-start-auto md:pb-0">
+                      <input
+                        className="input input-sm" placeholder={t('shopping.observation')}
+                        aria-label={t('eventTabs.shopping.observationAria', { name: line.name })}
+                        defaultValue={line.observation} onBlur={(e) => update(line, { observation: e.target.value })}
+                      />
+                    </div>
+                  </li>
+                )
+              })}
+            </ul>
+          </section>
+        )
+      })}
     </div>
   )
 }
@@ -213,7 +234,7 @@ function SupplySelect({
 
   return (
     <div className="flex items-center gap-1">
-      <select className="input h-8 py-1" value={mode} onChange={(e) => onSelect(e.target.value)}>
+      <select className="input input-sm min-w-0 flex-1" aria-label={t('eventTabs.shopping.supplyAria', { name: line.name })} value={mode} onChange={(e) => onSelect(e.target.value)}>
         <option value="">—</option>
         {STANDARD.map((s) => <option key={s} value={s}>{s}</option>)}
         {participants.map((p) => (
@@ -222,7 +243,7 @@ function SupplySelect({
         <option value="__other__">{t('shopping.other')}</option>
       </select>
       {mode === '__other__' && (
-        <input className="input h-8 w-28 py-1" placeholder={t('shopping.otherPlaceholder')} defaultValue={otherText}
+        <input className="input input-sm w-28" placeholder={t('shopping.otherPlaceholder')} defaultValue={otherText}
           onChange={(e) => setOtherText(e.target.value)} onBlur={(e) => onUpdate({ source: e.target.value, clearBroughtBy: true })} />
       )}
     </div>

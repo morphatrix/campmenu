@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AlertTriangle, FlaskConical, Rocket } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, FlaskConical, Rocket, XCircle } from 'lucide-react'
 import { api } from '../lib/api'
 import Modal from './Modal'
 import type { UpgradeResult, UpgradeStatus } from '../lib/types'
@@ -66,43 +66,46 @@ export default function UpgradeNotice() {
   return (
     <>
       <div
-        className="sticky top-0 z-30 flex items-center justify-center gap-3 bg-accent px-4 py-1.5 text-sm font-medium text-white"
-        style={{ paddingTop: 'max(0.375rem, env(safe-area-inset-top))' }}
+        className="sticky top-0 z-30 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 bg-accent px-4 py-2 text-sm font-semibold text-white"
+        style={{ paddingTop: 'max(0.5rem, env(safe-area-inset-top))' }}
       >
-        <AlertTriangle size={15} />
+        <AlertTriangle size={16} className="shrink-0" />
         <span>{t('admin.upgradeBanner', { count: status.pending.length })}</span>
-        <button onClick={() => setWizardOpen(true)} className="rounded-md bg-white/20 px-2 py-0.5 hover:bg-white/30">
+        <button onClick={() => setWizardOpen(true)} className="rounded-field bg-black/20 px-3 py-1 hover:bg-black/30">
           {t('admin.upgradeBannerAction')}
         </button>
       </div>
 
       {wizardOpen && next && (
-        <Modal title={t('admin.upgradeWizardTitle')} onClose={dismiss}>
+        <Modal
+          title={t('admin.upgradeWizardTitle')}
+          onClose={dismiss}
+          footer={
+            <>
+              <button className="btn-ghost" onClick={dismiss}>{t('admin.upgradeLater')}</button>
+              <button className="btn-primary" onClick={doApply} disabled={dryRun.state !== 'ok' || apply.state === 'running'}>
+                <Rocket size={15} /> {apply.state === 'running' ? t('admin.upgradeApplying') : t('admin.upgradeApply')}
+              </button>
+            </>
+          }
+        >
           <div className="space-y-3 text-sm">
             <p>{t('admin.upgradeNextPending', { version: next.version, description: next.description })}</p>
             {next.appVersion && (
-              <p className="rounded-lg border border-border bg-surface p-2 text-xs text-muted">
+              <p className="rounded-field border border-border bg-sunken p-3 text-xs text-muted">
                 {t('admin.upgradeRepoRef', { appVersion: next.appVersion })}
               </p>
             )}
             {status.pending.length > 1 && (
               <p className="text-xs text-muted">{t('admin.upgradeOtherPending', { count: status.pending.length - 1 })}</p>
             )}
-            <div className="flex flex-wrap items-center gap-3">
-              <button className="btn-ghost" onClick={doDryRun} disabled={dryRun.state === 'running'}>
-                <FlaskConical size={15} /> {dryRun.state === 'running' ? t('admin.upgradeTesting') : t('admin.upgradeDryRun')}
-              </button>
-              <button className="btn-primary" onClick={doApply} disabled={dryRun.state !== 'ok' || apply.state === 'running'}>
-                <Rocket size={15} /> {apply.state === 'running' ? t('admin.upgradeApplying') : t('admin.upgradeApply')}
-              </button>
-            </div>
-            {dryRun.state === 'ok' && <p className="text-success">{t('admin.upgradeDryRunOk')}</p>}
-            {dryRun.state === 'error' && <p className="text-danger">{t('admin.upgradeFailed', { error: dryRun.error })}</p>}
-            {apply.state === 'ok' && <p className="text-success">{t('admin.upgradeApplyOk', { version: next.version })}</p>}
-            {apply.state === 'error' && <p className="text-danger">{t('admin.upgradeFailed', { error: apply.error })}</p>}
-            <div className="flex justify-end gap-2 pt-2">
-              <button className="btn-ghost" onClick={dismiss}>{t('admin.upgradeLater')}</button>
-            </div>
+            <button className="btn-ghost" onClick={doDryRun} disabled={dryRun.state === 'running'}>
+              <FlaskConical size={15} /> {dryRun.state === 'running' ? t('admin.upgradeTesting') : t('admin.upgradeDryRun')}
+            </button>
+            {dryRun.state === 'ok' && <p className="flex items-center gap-1.5 font-semibold text-success"><CheckCircle2 size={16} /> {t('admin.upgradeDryRunOk')}</p>}
+            {dryRun.state === 'error' && <p className="flex items-center gap-1.5 font-semibold text-danger"><XCircle size={16} /> {t('admin.upgradeFailed', { error: dryRun.error })}</p>}
+            {apply.state === 'ok' && <p className="flex items-center gap-1.5 font-semibold text-success"><CheckCircle2 size={16} /> {t('admin.upgradeApplyOk', { version: next.version })}</p>}
+            {apply.state === 'error' && <p className="flex items-center gap-1.5 font-semibold text-danger"><XCircle size={16} /> {t('admin.upgradeFailed', { error: apply.error })}</p>}
           </div>
         </Modal>
       )}

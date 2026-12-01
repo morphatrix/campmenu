@@ -44,29 +44,32 @@ export default function UserInfoModal({ user, onClose }: { user: InfoUser; onClo
 
   return (
     <Modal title={fullName} onClose={onClose}>
-      <div className="flex flex-col items-center gap-3 text-center">
+      <div className="flex flex-col items-center gap-4 text-center">
         <Avatar user={user} size={96} />
         <div>
-          <p className="text-lg font-semibold">{fullName}</p>
+          <p className="font-display text-xl font-semibold">{fullName}</p>
           {user.nickname && <p className="text-sm text-muted">« {user.nickname} »</p>}
         </div>
         {user.iban ? (
-          <button
-            onClick={copyIban}
-            className="flex max-w-full items-center gap-2 rounded-lg border border-border px-3 py-1.5 text-sm hover:bg-surface"
-            title={t('mobile.copyIban')}
-          >
-            {copied ? <Check size={15} className="shrink-0 text-success" /> : <Copy size={15} className="shrink-0" />}
-            <span className="truncate font-mono">{copied ? t('mobile.ibanCopied') : user.iban}</span>
-          </button>
+          <div className="w-full">
+            <p className="label text-center">IBAN</p>
+            <button
+              onClick={copyIban}
+              className="btn-ghost w-full max-w-full justify-between gap-3 px-3"
+              title={t('mobile.copyIban')}
+            >
+              <span className="tnum truncate font-mono text-sm">{user.iban}</span>
+              <span className={`flex shrink-0 items-center gap-1.5 text-xs ${copied ? 'text-success' : 'text-muted'}`}>
+                {copied ? <Check size={15} /> : <Copy size={15} />}
+                {copied ? t('mobile.ibanCopied') : t('mobile.copyIban')}
+              </span>
+            </button>
+          </div>
         ) : user.ibanHidden ? (
           requested ? (
-            <p className="text-sm text-success">{t('iban.requestSent')}</p>
+            <p className="text-sm font-semibold text-success">{t('iban.requestSent')}</p>
           ) : (
-            <button
-              onClick={requestAccess}
-              className="flex items-center gap-2 rounded-lg border border-border px-3 py-1.5 text-sm hover:bg-surface"
-            >
+            <button onClick={requestAccess} className="btn-ghost">
               <Lock size={14} /> {t('iban.requestAccess')}
             </button>
           )

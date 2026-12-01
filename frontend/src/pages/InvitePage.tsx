@@ -1,9 +1,11 @@
 import { FormEvent, useEffect, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { Tent } from 'lucide-react'
+import { Mail, XCircle } from 'lucide-react'
 import { api, ApiError } from '../lib/api'
 import { useAuth } from '../context/AuthContext'
+import AuthShell from '../components/AuthShell'
+import Field from '../components/ui/Field'
 import PasswordFields, { isStrongPassword } from '../components/PasswordFields'
 
 export default function InvitePage() {
@@ -45,44 +47,47 @@ export default function InvitePage() {
         navigate('/')
       }
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Erreur')
+      setError(err instanceof ApiError ? err.message : t('authx.error'))
     }
   }
 
   if (valid === false) {
-    return <div className="grid min-h-screen place-items-center text-danger">{t('auth.inviteInvalid')}</div>
+    return (
+      <AuthShell title={t('authx.inviteInvalidTitle')} footer={<Link to="/login" className="font-semibold text-brand hover:underline">{t('auth.backToLogin')}</Link>}>
+        <p className="flex items-start gap-2 text-sm text-danger"><XCircle size={18} className="mt-0.5 shrink-0" /> {t('auth.inviteInvalid')}</p>
+      </AuthShell>
+    )
   }
   if (done === 'confirm') {
-    return <div className="grid min-h-screen place-items-center px-4 text-center text-fg">{t('auth.confirmRequired')}</div>
+    return (
+      <AuthShell title={t('authx.checkMailTitle')}>
+        <p className="flex items-start gap-2 text-sm"><Mail size={18} className="mt-0.5 shrink-0 text-brand" /> {t('auth.confirmRequired')}</p>
+      </AuthShell>
+    )
   }
 
   return (
-    <div className="grid min-h-screen place-items-center px-4">
-      <div className="card w-full max-w-sm p-8">
-        <div className="mb-6 flex flex-col items-center gap-2">
-          <Tent className="text-brand" size={36} />
-          <h1 className="text-xl font-bold">{t('auth.register')}</h1>
+    <AuthShell
+      title={t('auth.register')}
+      subtitle={t('authx.inviteSubtitle')}
+      footer={<Link to="/login" className="font-semibold text-brand hover:underline">{t('auth.backToLogin')}</Link>}
+    >
+      <form onSubmit={onSubmit} className="space-y-4">
+        <div className="grid grid-cols-2 gap-3">
+          <Field label={t('auth.firstName')}>
+            <input className="input" autoComplete="given-name" value={firstName} onChange={(e) => setFirstName(e.target.value)} required />
+          </Field>
+          <Field label={t('auth.lastName')}>
+            <input className="input" autoComplete="family-name" value={lastName} onChange={(e) => setLastName(e.target.value)} />
+          </Field>
         </div>
-        <form onSubmit={onSubmit} className="space-y-4">
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="label">{t('auth.firstName')}</label>
-              <input className="input" value={firstName} onChange={(e) => setFirstName(e.target.value)} required />
-            </div>
-            <div>
-              <label className="label">{t('auth.lastName')}</label>
-              <input className="input" value={lastName} onChange={(e) => setLastName(e.target.value)} />
-            </div>
-          </div>
-          <div>
-            <label className="label">{t('auth.email')}</label>
-            <input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-          </div>
-          <PasswordFields password={password} confirm={confirm} setPassword={setPassword} setConfirm={setConfirm} />
-          {error && <p className="text-sm text-danger">{error}</p>}
-          <button className="btn-primary w-full" disabled={!isStrongPassword(password) || password !== confirm}>{t('auth.signUp')}</button>
-        </form>
-      </div>
-    </div>
+        <Field label={t('auth.email')}>
+          <input className="input" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+        </Field>
+        <PasswordFields password={password} confirm={confirm} setPassword={setPassword} setConfirm={setConfirm} />
+        {error && <p className="field-error">{error}</p>}
+        <button className="btn-primary w-full" disabled={!isStrongPassword(password) || password !== confirm}>{t('authx.createAccount')}</button>
+      </form>
+    </AuthShell>
   )
 }

@@ -11,16 +11,26 @@ const OVERLAY_PISTES = 'https://www.opensnowmap.org/tiles-pistes/{z}/{x}/{y}.png
 
 // A pure-HTML marker: Leaflet's default icon points at PNG files by relative
 // URL, which a bundler rewrites and breaks. This has no asset to resolve.
-const pin = L.divIcon({
-  className: '',
-  html: `<svg width="30" height="40" viewBox="0 0 30 40" xmlns="http://www.w3.org/2000/svg">
+function token(name: string, fallback: string): string {
+  const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim()
+  return v ? `rgb(${v})` : fallback
+}
+
+// Built on demand so the pin follows the active palette / theme (--accent, --card).
+function makePin() {
+  const fill = token('--accent', 'rgb(229 72 77)')
+  const edge = token('--card', 'rgb(255 255 255)')
+  return L.divIcon({
+    className: '',
+    html: `<svg width="30" height="40" viewBox="0 0 30 40" xmlns="http://www.w3.org/2000/svg">
     <path d="M15 0C7 0 .8 6.2.8 14c0 10 12 24.4 13 25.5a1.6 1.6 0 0 0 2.4 0c1-1.1 13-15.5 13-25.5C29.2 6.2 23 0 15 0z"
-      fill="#e11d48" stroke="#fff" stroke-width="2"/>
-    <circle cx="15" cy="14" r="5" fill="#fff"/>
+      fill="${fill}" stroke="${edge}" stroke-width="2"/>
+    <circle cx="15" cy="14" r="5" fill="${edge}"/>
   </svg>`,
-  iconSize: [30, 40],
-  iconAnchor: [15, 40],
-})
+    iconSize: [30, 40],
+    iconAnchor: [15, 40],
+  })
+}
 
 export interface MapPoint {
   lat: number
@@ -73,7 +83,7 @@ export default function LocationMap({
     L.control.layers({ Plan: plan, Satellite: sat }, { 'Pistes & remontées': pistes }).addTo(map)
     L.control.scale({ imperial: false }).addTo(map)
 
-    if (value) markerRef.current = L.marker([value.lat, value.lon], { icon: pin }).addTo(map)
+    if (value) markerRef.current = L.marker([value.lat, value.lon], { icon: makePin() }).addTo(map)
 
     map.on('click', (e: L.LeafletMouseEvent) => {
       const handler = onPickRef.current
@@ -105,7 +115,7 @@ export default function LocationMap({
       return
     }
     if (markerRef.current) markerRef.current.setLatLng([value.lat, value.lon])
-    else markerRef.current = L.marker([value.lat, value.lon], { icon: pin }).addTo(map)
+    else markerRef.current = L.marker([value.lat, value.lon], { icon: makePin() }).addTo(map)
   }, [value?.lat, value?.lon])
 
   useEffect(() => {
@@ -113,5 +123,5 @@ export default function LocationMap({
     mapRef.current.setView([focus.lat, focus.lon], focus.zoom ?? 16)
   }, [focus?.nonce])
 
-  return <div ref={boxRef} style={{ height }} className="w-full overflow-hidden rounded-lg border border-border" />
+  return <div ref={boxRef} style={{ height }} className="w-full overflow-hidden rounded-card border border-border [&_.leaflet-control]:!rounded-field [&_.leaflet-bar]:!rounded-field [&_.leaflet-control-layers]:!rounded-field" />
 }

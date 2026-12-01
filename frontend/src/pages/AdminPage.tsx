@@ -1,11 +1,17 @@
-import { useEffect, useState } from 'react'
+import { ReactNode, useEffect, useState } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { BadgeCheck, Ban, Copy, Database, Eye, KeyRound, Loader2, Mail, Pencil, Plus, ShieldCheck, Sparkles, Trash2, UserCog } from 'lucide-react'
+import { BadgeCheck, Ban, Copy, Database, Eye, KeyRound, Loader2, Mail, MailPlus, Pencil, Plus, Rocket, Settings, ShieldCheck, Sparkles, Trash2, UserCog, Users, ArrowLeftRight } from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
 import { api } from '../lib/api'
 import { useAuth } from '../context/AuthContext'
 import Modal from '../components/Modal'
 import Avatar from '../components/Avatar'
+import Field from '../components/ui/Field'
+import Menu from '../components/ui/Menu'
+import type { MenuItem } from '../components/ui/Menu'
+import EmptyState from '../components/ui/EmptyState'
+import { useDialog, useToast } from '../components/ui/Feedback'
 import PasswordFields, { isStrongPassword } from '../components/PasswordFields'
 import { isAdmin as roleIsAdmin, isStaff } from '../lib/types'
 import { PALETTES } from '../lib/appearance'
@@ -24,38 +30,49 @@ export default function AdminPage() {
 
   if (!isStaff(user)) return <Navigate to="/" replace />
 
-  const tabs: { id: Section; label: string }[] = [
-    { id: 'invites', label: t('admin.invites') },
-    { id: 'users', label: t('admin.users') },
-    ...(admin ? [{ id: 'settings' as Section, label: t('admin.settings') }] : []),
-    ...(admin ? [{ id: 'transfer' as Section, label: t('admin.transfer') }] : []),
-    ...(admin ? [{ id: 'upgrade' as Section, label: t('admin.upgrade') }] : []),
-    ...(admin ? [{ id: 'tokens' as Section, label: t('admin.tokens') }] : []),
+  const tabs: { id: Section; label: string; icon: LucideIcon }[] = [
+    { id: 'invites', label: t('admin.invites'), icon: MailPlus },
+    { id: 'users', label: t('admin.users'), icon: Users },
+    ...(admin ? [{ id: 'settings' as Section, label: t('admin.settings'), icon: Settings }] : []),
+    ...(admin ? [{ id: 'transfer' as Section, label: t('admin.transfer'), icon: ArrowLeftRight }] : []),
+    ...(admin ? [{ id: 'upgrade' as Section, label: t('admin.upgrade'), icon: Rocket }] : []),
+    ...(admin ? [{ id: 'tokens' as Section, label: t('admin.tokens'), icon: KeyRound }] : []),
   ]
 
   return (
-    <div className="space-y-6">
-      <h1 className="text-2xl font-bold">{t('admin.title')}</h1>
-      <div className="flex gap-2">
-        {tabs.map((tb) => (
-          <button
-            key={tb.id}
-            onClick={() => setSection(tb.id)}
-            className={`rounded-lg px-3 py-1.5 text-sm font-medium ${
-              section === tb.id ? 'bg-brand text-brand-fg' : 'bg-card text-muted hover:text-fg'
-            }`}
-          >
-            {tb.label}
-          </button>
-        ))}
+    <div className="space-y-5">
+      <h1 className="page-title">{t('admin.title')}</h1>
+      <div className="lg:grid lg:grid-cols-[220px_minmax(0,1fr)] lg:items-start lg:gap-8">
+        <nav
+          aria-label={t('adminx.sections')}
+          className="scrollbar-none -mx-4 mb-5 flex gap-2 overflow-x-auto px-4 lg:sticky lg:top-20 lg:mx-0 lg:mb-0 lg:flex-col lg:gap-1 lg:overflow-visible lg:px-0"
+        >
+          {tabs.map((tb) => {
+            const on = section === tb.id
+            return (
+              <button
+                key={tb.id}
+                onClick={() => setSection(tb.id)}
+                aria-current={on ? 'page' : undefined}
+                className={`flex min-h-[40px] shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-4 text-sm font-semibold transition-colors lg:rounded-field lg:px-3 ${
+                  on ? 'bg-brand text-brand-fg lg:bg-brand/10 lg:text-brand' : 'border border-border bg-card text-muted hover:text-fg lg:border-transparent lg:bg-transparent lg:hover:bg-sunken'
+                }`}
+              >
+                <tb.icon size={16} className="shrink-0" />
+                {tb.label}
+              </button>
+            )
+          })}
+        </nav>
+        <div className="min-w-0">
+          {section === 'invites' && <InvitesSection admin={admin} />}
+          {section === 'users' && <UsersSection admin={admin} />}
+          {admin && section === 'settings' && <SettingsSection />}
+          {admin && section === 'transfer' && <TransferSection />}
+          {admin && section === 'upgrade' && <UpgradeSection />}
+          {admin && section === 'tokens' && <TokensSection />}
+        </div>
       </div>
-
-      {section === 'invites' && <InvitesSection admin={admin} />}
-      {section === 'users' && <UsersSection admin={admin} />}
-      {admin && section === 'settings' && <SettingsSection />}
-      {admin && section === 'transfer' && <TransferSection />}
-      {admin && section === 'upgrade' && <UpgradeSection />}
-      {admin && section === 'tokens' && <TokensSection />}
     </div>
   )
 }
@@ -69,6 +86,8 @@ function isExhausted(inv: Invite): boolean {
 
 function InvitesSection({ admin }: { admin: boolean }) {
   const { t } = useTranslation()
+  const { toast } = useToast()
+  const { confirm } = useDialog()
   const [invites, setInvites] = useState<Invite[]>([])
   const [role, setRole] = useState<Role>('USER')
   const [maxUses, setMaxUses] = useState(0)
@@ -83,75 +102,98 @@ function InvitesSection({ admin }: { admin: boolean }) {
   async function createInvite() {
     const res = await api.post<{ link: string }>('/invites', { role, maxUses, expiresInDays })
     setLastLink(res.link)
+    toast(t('adminx.inviteCreated'))
     load()
   }
   async function revoke(inv: Invite) {
+    if (!(await confirm({ title: t('admin.revoke'), message: inv.code, confirmLabel: t('admin.revoke'), danger: true }))) return
     await api.post(`/invites/${inv.id}/revoke`)
+    toast(t('adminx.inviteRevoked'))
     load()
   }
   async function showAndCopy(inv: Invite) {
     const link = `${window.location.origin}/invite/${inv.code}`
     setLastLink(link)
-    try { await navigator.clipboard.writeText(link) } catch { /* clipboard may be blocked */ }
+    try { await navigator.clipboard.writeText(link); toast(t('adminx.linkCopied')) } catch { /* clipboard may be blocked */ }
+  }
+  async function copyLast() {
+    try { await navigator.clipboard.writeText(lastLink); toast(t('adminx.linkCopied')) } catch { /* clipboard may be blocked */ }
   }
 
   return (
-    <section className="card p-6">
-      <div className="mb-4 flex flex-wrap items-end gap-3">
-        <div>
-          <label className="label">{t('admin.role')}</label>
-          <select className="input w-40" value={role} onChange={(e) => setRole(e.target.value as Role)}>
-            <option value="USER">{t('roles.USER')}</option>
-            <option value="COLLABORATOR">{t('roles.COLLABORATOR')}</option>
-            {admin && <option value="ADMIN">{t('roles.ADMIN')}</option>}
-          </select>
+    <div className="space-y-5">
+      <section className="card p-5 sm:p-6">
+        <h2 className="section-title mb-4">{t('adminx.newInvite')}</h2>
+        <div className="grid gap-4 sm:grid-cols-3">
+          <Field label={t('admin.role')}>
+            <select className="input" value={role} onChange={(e) => setRole(e.target.value as Role)}>
+              <option value="USER">{t('roles.USER')}</option>
+              <option value="COLLABORATOR">{t('roles.COLLABORATOR')}</option>
+              {admin && <option value="ADMIN">{t('roles.ADMIN')}</option>}
+            </select>
+          </Field>
+          <Field label={t('admin.maxUses')}>
+            <input className="input" type="number" min={0} value={maxUses} onChange={(e) => setMaxUses(+e.target.value)} />
+          </Field>
+          <Field label={t('admin.expiresDays')}>
+            <input className="input" type="number" min={0} value={expiresInDays} onChange={(e) => setExpiresInDays(+e.target.value)} />
+          </Field>
         </div>
-        <div>
-          <label className="label">{t('admin.maxUses')}</label>
-          <input className="input w-44" type="number" min={0} value={maxUses} onChange={(e) => setMaxUses(+e.target.value)} />
-        </div>
-        <div>
-          <label className="label">{t('admin.expiresDays')}</label>
-          <input className="input w-52" type="number" min={0} value={expiresInDays} onChange={(e) => setExpiresInDays(+e.target.value)} />
-        </div>
-        <button className="btn-primary" onClick={createInvite}>
-          <Plus size={16} /> {t('admin.createInvite')}
-        </button>
-      </div>
-      {lastLink && (
-        <div className="mb-4 flex items-center gap-2 rounded-lg border border-border bg-surface p-2 text-sm">
-          <code className="flex-1 truncate">{lastLink}</code>
-          <button className="btn-ghost" onClick={() => navigator.clipboard.writeText(lastLink)}>
-            <Copy size={15} /> {t('admin.copyLink')}
+        <div className="mt-4">
+          <button className="btn-primary" onClick={createInvite}>
+            <Plus size={16} /> {t('admin.createInvite')}
           </button>
         </div>
-      )}
-      <div className="overflow-x-auto">
-        <ul className="min-w-[640px] divide-y divide-border text-sm">
-          {invites.map((inv) => (
-            <li key={inv.id} className="grid grid-cols-[minmax(0,1fr)_120px_180px_84px_84px] items-center gap-3 py-2">
-              <code className="truncate text-muted">{inv.code}</code>
-              <span className="chip justify-self-start">{t(`roles.${inv.role}`)}</span>
-              <span className="text-muted">
-                {inv.useCount}{inv.maxUses > 0 ? `/${inv.maxUses}` : ''} {t('admin.uses')}
-                {inv.expiresAt ? ` · ${new Date(inv.expiresAt).toLocaleDateString()}` : ''}
-              </span>
-              <span className={`font-medium ${isExhausted(inv) ? 'text-danger' : 'text-success'}`}>
-                {inv.revoked ? t('admin.revoked') : isExhausted(inv) ? t('admin.exhausted') : t('admin.active')}
-              </span>
-              <span className="flex justify-end gap-1">
-                {!isExhausted(inv) && (
-                  <>
-                    <button className="btn-ghost" onClick={() => showAndCopy(inv)} title={t('admin.copyLink')}><Copy size={15} /></button>
-                    <button className="btn-ghost text-danger" onClick={() => revoke(inv)} title={t('admin.revoke')}><Ban size={15} /></button>
-                  </>
-                )}
-              </span>
-            </li>
-          ))}
-        </ul>
-      </div>
-    </section>
+        {lastLink && (
+          <div className="mt-4 rounded-field border border-border bg-sunken p-3">
+            <p className="mb-1.5 text-xs font-semibold text-muted">{t('adminx.inviteLinkLabel')}</p>
+            <div className="flex items-center gap-2">
+              <code className="min-w-0 flex-1 truncate text-sm">{lastLink}</code>
+              <button className="btn-ghost btn-sm shrink-0" onClick={copyLast}>
+                <Copy size={14} /> {t('admin.copyLink')}
+              </button>
+            </div>
+          </div>
+        )}
+      </section>
+
+      <section className="card">
+        {invites.length === 0 ? (
+          <EmptyState icon={MailPlus} title={t('adminx.noInvites')}>{t('adminx.noInvitesHint')}</EmptyState>
+        ) : (
+          <ul className="divide-y divide-border">
+            {invites.map((inv) => {
+              const dead = isExhausted(inv)
+              const items: MenuItem[] = [
+                { label: t('admin.copyLink'), icon: Copy, onSelect: () => showAndCopy(inv) },
+                { label: t('admin.revoke'), icon: Ban, danger: true, onSelect: () => revoke(inv) },
+              ]
+              return (
+                <li key={inv.id} className="flex items-center gap-3 px-4 py-3">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <code className="truncate text-sm font-semibold">{inv.code}</code>
+                      <span className="chip">{t(`roles.${inv.role}`)}</span>
+                      <span className={`text-xs font-semibold ${dead ? 'text-danger' : 'text-success'}`}>
+                        {inv.revoked ? t('admin.revoked') : dead ? t('admin.exhausted') : t('admin.active')}
+                      </span>
+                    </div>
+                    <p className="tnum mt-0.5 text-xs text-muted">
+                      {inv.maxUses > 0
+                        ? t('adminx.usesCountMax', { count: inv.useCount, max: inv.maxUses })
+                        : t('adminx.usesCount', { count: inv.useCount })}
+                      {' · '}
+                      {inv.expiresAt ? t('adminx.expiresOn', { date: new Date(inv.expiresAt).toLocaleDateString() }) : t('adminx.noExpiry')}
+                    </p>
+                  </div>
+                  {!dead && <Menu items={items} />}
+                </li>
+              )
+            })}
+          </ul>
+        )}
+      </section>
+    </div>
   )
 }
 
@@ -160,6 +202,8 @@ const ROLE_TONE: Record<string, string> = { ADMIN: 'text-danger', COLLABORATOR: 
 function UsersSection({ admin }: { admin: boolean }) {
   const { t } = useTranslation()
   const { user: me, impersonate } = useAuth()
+  const { confirm } = useDialog()
+  const { toast } = useToast()
   const navigate = useNavigate()
   const [users, setUsers] = useState<User[]>([])
   const [editing, setEditing] = useState<User | null>(null)
@@ -172,20 +216,28 @@ function UsersSection({ admin }: { admin: boolean }) {
   useEffect(() => { load() }, [])
 
   async function remove(u: User) {
-    if (!confirm(t('admin.confirmDelete'))) return
+    if (!(await confirm({
+      title: t('adminx.deleteUserTitle'),
+      message: `${t('admin.confirmDelete')} ${u.firstName} ${u.lastName} (${u.email})`,
+      confirmLabel: t('adminx.deleteUserConfirm'),
+      danger: true,
+    }))) return
     await api.del(`/users/${u.id}`)
+    toast(t('adminx.userDeleted'))
     load()
   }
   async function resend(u: User) {
     await api.post(`/users/${u.id}/resend-confirmation`)
-    alert(t('admin.resent'))
+    toast(t('admin.resent'))
   }
   async function confirmAccount(u: User) {
     await api.post(`/users/${u.id}/confirm`)
+    toast(t('adminx.confirmed'))
     load()
   }
   async function promoteCollaborator(u: User) {
     await api.post(`/users/${u.id}/promote-collaborator`)
+    toast(t('adminx.promoted'))
     load()
   }
   async function impersonateUser(u: User) {
@@ -193,51 +245,48 @@ function UsersSection({ admin }: { admin: boolean }) {
     navigate('/')
   }
 
+  function menuFor(u: User): MenuItem[] {
+    if (!admin) {
+      return [
+        { label: t('admin.viewProfile'), icon: Eye, onSelect: () => setViewing(u) },
+        ...(u.role === 'USER' ? [{ label: t('admin.promoteCollaborator'), icon: ShieldCheck, onSelect: () => promoteCollaborator(u) }] : []),
+      ]
+    }
+    return [
+      { label: t('common.edit'), icon: Pencil, onSelect: () => setEditing(u) },
+      { label: t('admin.resetPassword'), icon: KeyRound, onSelect: () => setResetting(u) },
+      ...(u.id !== me?.id ? [{ label: t('impersonate.as'), icon: UserCog, onSelect: () => impersonateUser(u) }] : []),
+      ...(!u.emailConfirmed ? [
+        { label: t('admin.confirmAccount'), icon: BadgeCheck, onSelect: () => confirmAccount(u) },
+        { label: t('admin.resendConfirmation'), icon: Mail, onSelect: () => resend(u) },
+      ] : []),
+      { label: t('common.delete'), icon: Trash2, danger: true, onSelect: () => remove(u) },
+    ]
+  }
+
   return (
-    <section className="card p-6">
-      <ul className="divide-y divide-border text-sm">
+    <section className="card">
+      <ul className="divide-y divide-border">
         {users.map((u) => (
-          <li key={u.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-            <span className="flex min-w-0 items-center gap-2">
-              <Avatar user={u} size={28} />
-              <span className="min-w-0">
-                <span className="font-medium">{u.firstName} {u.lastName}</span>{' '}
-                {u.nickname && <span className="text-muted">« {u.nickname} »</span>}{' '}
-                <span className="text-muted">· {u.email}</span>
-                {!u.emailConfirmed && <span className="chip ml-2 text-accent">non confirmé</span>}
-              </span>
-            </span>
-            <div className="flex items-center gap-2">
-              <span className={`chip ${ROLE_TONE[u.role] ?? ''}`}>{t(`roles.${u.role}`)}</span>
-              {admin ? (
-                <>
-                  {u.id !== me?.id && (
-                    <button className="btn-ghost" onClick={() => impersonateUser(u)} title={t('impersonate.as')}><UserCog size={15} /></button>
-                  )}
-                  {!u.emailConfirmed && (
-                    <>
-                      <button className="btn-ghost text-success" onClick={() => confirmAccount(u)} title={t('admin.confirmAccount')}><BadgeCheck size={15} /></button>
-                      <button className="btn-ghost text-accent" onClick={() => resend(u)} title={t('admin.resendConfirmation')}><Mail size={15} /></button>
-                    </>
-                  )}
-                  <button className="btn-ghost" onClick={() => setEditing(u)} title={t('common.edit')}><Pencil size={15} /></button>
-                  <button className="btn-ghost" onClick={() => setResetting(u)} title={t('admin.resetPassword')}><KeyRound size={15} /></button>
-                  <button className="btn-ghost text-danger" onClick={() => remove(u)} title={t('common.delete')}><Trash2 size={15} /></button>
-                </>
-              ) : (
-                <>
-                  <button className="btn-ghost" onClick={() => setViewing(u)} title={t('admin.viewProfile')}><Eye size={15} /></button>
-                  {u.role === 'USER' && (
-                    <button className="btn-ghost text-brand" onClick={() => promoteCollaborator(u)} title={t('admin.promoteCollaborator')}><ShieldCheck size={15} /></button>
-                  )}
-                </>
-              )}
+          <li key={u.id} className="flex items-center gap-3 px-4 py-3">
+            <Avatar user={u} size={40} />
+            <div className="min-w-0 flex-1">
+              <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                <span className="font-semibold">{u.firstName} {u.lastName}</span>
+                {u.nickname && <span className="text-sm text-muted">« {u.nickname} »</span>}
+              </p>
+              <p className="truncate text-sm text-muted">{u.email}</p>
+              <div className="mt-1 flex flex-wrap gap-1.5">
+                <span className={`chip ${ROLE_TONE[u.role] ?? ''}`}>{t(`roles.${u.role}`)}</span>
+                {!u.emailConfirmed && <span className="chip text-accent">{t('adminx.unconfirmed')}</span>}
+              </div>
             </div>
+            <Menu items={menuFor(u)} />
           </li>
         ))}
       </ul>
 
-      {editing && <EditUserModal user={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load() }} />}
+      {editing && <EditUserModal user={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); toast(t('adminx.userSaved')); load() }} />}
       {resetting && <ResetPasswordModal user={resetting} onClose={() => setResetting(null)} />}
       {viewing && <ViewUserModal user={viewing} onClose={() => setViewing(null)} />}
     </section>
@@ -247,10 +296,14 @@ function UsersSection({ admin }: { admin: boolean }) {
 function ViewUserModal({ user, onClose }: { user: User; onClose: () => void }) {
   const { t } = useTranslation()
   const row = (label: string, value?: string | number | null) =>
-    value ? <div className="flex justify-between gap-4 py-1"><span className="text-muted">{label}</span><span className="font-medium">{value}</span></div> : null
+    value ? <div className="flex justify-between gap-4 py-2"><span className="text-muted">{label}</span><span className="min-w-0 break-words text-right font-semibold">{value}</span></div> : null
   return (
-    <Modal title={`${user.firstName} ${user.lastName}`} onClose={onClose}>
-      <div className="text-sm">
+    <Modal
+      title={`${user.firstName} ${user.lastName}`}
+      onClose={onClose}
+      footer={<button type="button" className="btn-ghost" onClick={onClose}>{t('adminx.close')}</button>}
+    >
+      <div className="divide-y divide-border text-sm">
         {row(t('profile.nickname'), user.nickname)}
         {row(t('auth.email'), user.email)}
         {row(t('admin.role'), t(`roles.${user.role}`))}
@@ -278,34 +331,36 @@ function EditUserModal({ user, onClose, onSaved }: { user: User; onClose: () => 
       await api.patch(`/users/${user.id}`, { firstName, lastName, nickname, iban, email, role })
       onSaved()
     } catch (e: any) {
-      setError(e?.message ?? 'Erreur')
+      setError(e?.message ?? t('authx.error'))
     }
   }
 
   return (
-    <Modal title={t('admin.editUser')} onClose={onClose}>
-      <div className="space-y-3">
+    <Modal
+      title={t('admin.editUser')}
+      onClose={onClose}
+      footer={
+        <>
+          <button className="btn-ghost" onClick={onClose}>{t('common.cancel')}</button>
+          <button className="btn-primary" onClick={save}>{t('adminx.saveUser')}</button>
+        </>
+      }
+    >
+      <div className="space-y-4">
         <div className="grid grid-cols-2 gap-3">
-          <div><label className="label">{t('auth.firstName')}</label><input className="input" value={firstName} onChange={(e) => setFirstName(e.target.value)} /></div>
-          <div><label className="label">{t('auth.lastName')}</label><input className="input" value={lastName} onChange={(e) => setLastName(e.target.value)} /></div>
+          <Field label={t('auth.firstName')}><input className="input" value={firstName} onChange={(e) => setFirstName(e.target.value)} /></Field>
+          <Field label={t('auth.lastName')}><input className="input" value={lastName} onChange={(e) => setLastName(e.target.value)} /></Field>
         </div>
-        <div className="grid grid-cols-2 gap-3">
-          <div><label className="label">{t('profile.nickname')}</label><input className="input" value={nickname} onChange={(e) => setNickname(e.target.value)} /></div>
-          <div><label className="label">{t('profile.iban')}</label><input className="input" value={iban} onChange={(e) => setIban(e.target.value)} /></div>
-        </div>
-        <div><label className="label">{t('auth.email')}</label><input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} /></div>
-        <div><label className="label">{t('admin.role')}</label>
+        <Field label={t('profile.nickname')}><input className="input" value={nickname} onChange={(e) => setNickname(e.target.value)} /></Field>
+        <Field label={t('auth.email')}><input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
+        <Field label={t('profile.iban')}><input className="input" value={iban} onChange={(e) => setIban(e.target.value)} /></Field>
+        <Field label={t('admin.role')} error={error}>
           <select className="input" value={role} onChange={(e) => setRole(e.target.value as Role)}>
             <option value="USER">{t('roles.USER')}</option>
             <option value="COLLABORATOR">{t('roles.COLLABORATOR')}</option>
             <option value="ADMIN">{t('roles.ADMIN')}</option>
           </select>
-        </div>
-        {error && <p className="text-sm text-danger">{error}</p>}
-        <div className="flex justify-end gap-2 pt-2">
-          <button className="btn-ghost" onClick={onClose}>{t('common.cancel')}</button>
-          <button className="btn-primary" onClick={save}>{t('common.save')}</button>
-        </div>
+        </Field>
       </div>
     </Modal>
   )
@@ -313,6 +368,7 @@ function EditUserModal({ user, onClose, onSaved }: { user: User; onClose: () => 
 
 function ResetPasswordModal({ user, onClose }: { user: User; onClose: () => void }) {
   const { t } = useTranslation()
+  const { toast } = useToast()
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
   const [done, setDone] = useState(false)
@@ -322,24 +378,34 @@ function ResetPasswordModal({ user, onClose }: { user: User; onClose: () => void
     try {
       await api.post(`/users/${user.id}/reset-password`, { password })
       setDone(true)
+      toast(t('adminx.passwordSaved'))
     } catch (e: any) {
-      setError(e?.message ?? 'Erreur')
+      setError(e?.message ?? t('authx.error'))
     }
   }
 
   return (
-    <Modal title={`${t('admin.resetPassword')} · ${user.firstName}`} onClose={onClose}>
-      <div className="space-y-3">
-        <PasswordFields password={password} confirm={confirm} setPassword={setPassword} setConfirm={setConfirm} />
-        {error && <p className="text-sm text-danger">{error}</p>}
-        {done ? (
-          <p className="text-sm text-success">{t('admin.saved')}</p>
+    <Modal
+      title={`${t('admin.resetPassword')} · ${user.firstName}`}
+      onClose={onClose}
+      footer={
+        done ? (
+          <button className="btn-primary" onClick={onClose}>{t('adminx.close')}</button>
         ) : (
-          <div className="flex justify-end gap-2 pt-2">
+          <>
             <button className="btn-ghost" onClick={onClose}>{t('common.cancel')}</button>
-            <button className="btn-primary" onClick={save} disabled={!isStrongPassword(password) || password !== confirm}>{t('common.save')}</button>
-          </div>
+            <button className="btn-primary" onClick={save} disabled={!isStrongPassword(password) || password !== confirm}>{t('adminx.savePassword')}</button>
+          </>
+        )
+      }
+    >
+      <div className="space-y-4">
+        {done ? (
+          <p className="text-sm font-semibold text-success">{t('admin.saved')}</p>
+        ) : (
+          <PasswordFields password={password} confirm={confirm} setPassword={setPassword} setConfirm={setConfirm} />
         )}
+        {error && <p className="field-error">{error}</p>}
       </div>
     </Modal>
   )
@@ -347,6 +413,7 @@ function ResetPasswordModal({ user, onClose }: { user: User; onClose: () => void
 
 function SettingsSection() {
   const { t } = useTranslation()
+  const { toast } = useToast()
   const [s, setS] = useState<Record<string, string>>({})
   const [saved, setSaved] = useState(false)
   const [testEmail, setTestEmail] = useState<{ state: 'idle' | 'sending' | 'sent' | 'error'; msg?: string }>({ state: 'idle' })
@@ -367,6 +434,7 @@ function SettingsSection() {
     const updated = await api.patch<Record<string, string>>('/settings', s)
     setS(updated)
     setSaved(true)
+    toast(t('adminx.settingsSaved'))
   }
 
   async function sendTestEmail() {
@@ -394,127 +462,128 @@ function SettingsSection() {
     }
   }
 
-  const field = (key: string, label: string, type = 'text') => (
-    <div>
-      <label className="label">{label}</label>
+  const field = (key: string, label: string, type = 'text', hint?: string) => (
+    <Field label={label} hint={hint}>
       <input className="input" type={type} value={s[key] ?? ''} onChange={(e) => set(key, e.target.value)} />
-    </div>
+    </Field>
   )
 
   return (
-    <div className="space-y-6">
-      <section className="card p-6">
-        <h3 className="mb-4 font-semibold">{t('settings.branding')}</h3>
+    <div className="space-y-5">
+      <Block title={t('settings.branding')}>
         <div className="grid gap-4 sm:grid-cols-2">
-          {field('SITE_NAME', t('settings.siteName'))}
-          {field('LOGO_URL', t('settings.logoUrl'))}
-          <div>
-            <label className="label">{t('settings.defaultTheme')}</label>
+          {field('SITE_NAME', t('settings.siteName'), 'text', t('adminx.siteNameHint'))}
+          {field('LOGO_URL', t('settings.logoUrl'), 'text', t('adminx.logoUrlHint'))}
+          <Field label={t('settings.defaultTheme')}>
             <select className="input" value={s['DEFAULT_THEME'] ?? 'auto'} onChange={(e) => set('DEFAULT_THEME', e.target.value)}>
               <option value="light">{t('themes.light')}</option>
               <option value="dark">{t('themes.dark')}</option>
               <option value="auto">{t('themes.auto')}</option>
             </select>
-          </div>
-          <div>
-            <label className="label">{t('settings.defaultPalette')}</label>
+          </Field>
+          <Field label={t('settings.defaultPalette')}>
             <select className="input" value={s['DEFAULT_PALETTE'] ?? 'default'} onChange={(e) => set('DEFAULT_PALETTE', e.target.value)}>
               {PALETTES.map((p) => <option key={p} value={p}>{t(`palettes.${p}`)}</option>)}
             </select>
-          </div>
+          </Field>
         </div>
-      </section>
+      </Block>
 
-      <section className="card p-6">
-        <h3 className="mb-4 font-semibold">{t('settings.access')}</h3>
+      <Block title={t('settings.access')}>
         <div className="grid gap-4 sm:grid-cols-2">
-          {field('APP_URL', t('settings.appUrl'))}
-          {field('CORS_ORIGINS', t('settings.corsOrigins'))}
-          <label className="flex items-center gap-2 self-end pb-2">
-            <input type="checkbox" checked={s['EMAIL_CONFIRM_REQUIRED'] === 'true'} onChange={(e) => set('EMAIL_CONFIRM_REQUIRED', String(e.target.checked))} />
-            <span className="text-sm">{t('settings.emailConfirm')}</span>
-          </label>
+          {field('APP_URL', t('settings.appUrl'), 'text', t('adminx.appUrlHint'))}
+          {field('CORS_ORIGINS', t('settings.corsOrigins'), 'text', t('adminx.corsHint'))}
         </div>
-      </section>
+        <label className="mt-4 flex cursor-pointer items-center gap-3 rounded-field border border-border p-3">
+          <input type="checkbox" className="h-4 w-4 accent-[rgb(var(--brand))]" checked={s['EMAIL_CONFIRM_REQUIRED'] === 'true'} onChange={(e) => set('EMAIL_CONFIRM_REQUIRED', String(e.target.checked))} />
+          <span className="text-sm font-semibold">{t('settings.emailConfirm')}</span>
+        </label>
+      </Block>
 
-      <section className="card p-6">
-        <h3 className="mb-1 font-semibold">{t('settings.transferTitle')}</h3>
-        <p className="mb-4 text-xs text-muted">{t('settings.transferHint')}</p>
+      <Block title={t('settings.transferTitle')} hint={t('settings.transferHint')}>
         <div className="grid gap-4 sm:grid-cols-2">
-          <div>
-            <label className="label">{t('settings.maxImportSizeMB')}</label>
+          <Field label={t('settings.maxImportSizeMB')}>
             <input
               className="input" type="number" min={1} max={95}
               value={s['MAX_IMPORT_SIZE_MB'] ?? ''}
               onChange={(e) => set('MAX_IMPORT_SIZE_MB', e.target.value)}
             />
-          </div>
+          </Field>
         </div>
-      </section>
+      </Block>
 
-      <section className="card p-6">
-        <h3 className="mb-4 font-semibold">{t('settings.smtp')}</h3>
-        <div className="mb-4 flex flex-wrap items-center gap-3">
-          <input
-            className="input w-full sm:w-72" type="email"
-            placeholder={t('settings.testEmailTo')}
-            value={testEmailTo}
-            onChange={(e) => { setTestEmailTo(e.target.value); setTestEmail({ state: 'idle' }) }}
-          />
-          <button className="btn-ghost" onClick={sendTestEmail} disabled={testEmail.state === 'sending'}>
-            <Mail size={15} /> {testEmail.state === 'sending' ? t('settings.testEmailSending') : t('settings.testEmail')}
-          </button>
-          {testEmail.state === 'sent' && <span className="text-sm text-success">{testEmail.msg}</span>}
-          {testEmail.state === 'error' && <span className="text-sm text-danger">{testEmail.msg}</span>}
-        </div>
+      <Block title={t('settings.smtp')}>
         <div className="grid gap-4 sm:grid-cols-2">
           {field('SMTP_HOST', t('settings.smtpHost'))}
-          {field('SMTP_PORT', t('settings.smtpPort'))}
+          {field('SMTP_PORT', t('settings.smtpPort'), 'text', t('adminx.smtpPortHint'))}
           {field('SMTP_USER', t('settings.smtpUser'))}
           {field('SMTP_PASS', t('settings.smtpPass'), 'password')}
-          {field('SMTP_FROM', t('settings.smtpFrom'))}
+          {field('SMTP_FROM', t('settings.smtpFrom'), 'text', t('adminx.smtpFromHint'))}
         </div>
-      </section>
+        <div className="mt-5 border-t border-border pt-4">
+          <Field label={t('settings.testEmailTo')} className="sm:max-w-sm">
+            <input
+              className="input" type="email"
+              value={testEmailTo}
+              onChange={(e) => { setTestEmailTo(e.target.value); setTestEmail({ state: 'idle' }) }}
+            />
+          </Field>
+          <div className="mt-3 flex flex-wrap items-center gap-3">
+            <button className="btn-ghost" onClick={sendTestEmail} disabled={testEmail.state === 'sending'}>
+              <Mail size={15} /> {testEmail.state === 'sending' ? t('settings.testEmailSending') : t('settings.testEmail')}
+            </button>
+            {testEmail.state === 'sent' && <span className="text-sm font-semibold text-success">{testEmail.msg}</span>}
+            {testEmail.state === 'error' && <span className="text-sm font-semibold text-danger">{testEmail.msg}</span>}
+          </div>
+        </div>
+      </Block>
 
-      <section className="card p-6">
-        <h3 className="mb-1 font-semibold">{t('settings.aiTitle')}</h3>
-        <p className="mb-4 text-xs text-muted">{t('settings.aiHint')}</p>
+      <Block title={t('settings.aiTitle')} hint={t('settings.aiHint')}>
         <div className="grid gap-4 sm:grid-cols-2">
-          <div>
-            <label className="label">{t('settings.aiProvider')}</label>
+          <Field label={t('settings.aiProvider')}>
             <select className="input" value={s['AI_PROVIDER'] ?? ''} onChange={(e) => set('AI_PROVIDER', e.target.value)}>
               <option value="">{t('settings.aiDisabled')}</option>
               <option value="ollama">Ollama</option>
               <option value="openai">OpenAI</option>
               <option value="anthropic">Claude (Anthropic)</option>
             </select>
-          </div>
-          {field('AI_MODEL', t('settings.aiModel'))}
+          </Field>
+          {field('AI_MODEL', t('settings.aiModel'), 'text', t('adminx.aiModelHint'))}
           {field('AI_BASE_URL', t('settings.aiBaseUrl'))}
           {field('AI_API_KEY', t('settings.aiApiKey'), 'password')}
         </div>
 
-        <div className="mt-4 border-t border-border pt-4">
-          <label className="label">{t('settings.aiTestPrompt')}</label>
-          <textarea className="input min-h-16" value={aiPrompt} onChange={(e) => setAiPrompt(e.target.value)} placeholder={t('settings.aiTestPlaceholder')} />
-          <div className="mt-2 flex items-center gap-3">
+        <div className="mt-5 border-t border-border pt-4">
+          <Field label={t('settings.aiTestPrompt')} hint={t('settings.aiTestHint')}>
+            <textarea className="input min-h-20" value={aiPrompt} onChange={(e) => setAiPrompt(e.target.value)} placeholder={t('settings.aiTestPlaceholder')} />
+          </Field>
+          <div className="mt-3">
             <button className="btn-ghost" onClick={testAI} disabled={aiTest.state === 'testing'}>
               {aiTest.state === 'testing' ? <Loader2 size={15} className="animate-spin" /> : <Sparkles size={15} />} {t('settings.aiTest')}
             </button>
-            <span className="text-xs text-muted">{t('settings.aiTestHint')}</span>
           </div>
-          {aiTest.state === 'error' && <p className="mt-2 text-sm text-danger">{aiTest.text}</p>}
-          {aiTest.state === 'done' && <pre className="mt-2 max-h-60 overflow-auto whitespace-pre-wrap rounded-lg bg-surface p-3 text-sm">{aiTest.text}</pre>}
+          {aiTest.state === 'error' && <p className="field-error">{aiTest.text}</p>}
+          {aiTest.state === 'done' && <pre className="mt-3 max-h-60 overflow-auto whitespace-pre-wrap rounded-field bg-sunken p-3 text-sm">{aiTest.text}</pre>}
         </div>
-      </section>
+      </Block>
 
       <div className="flex items-center gap-3">
-        <button className="btn-primary" onClick={save}>{t('common.save')}</button>
-        {saved && <span className="text-sm text-success">{t('admin.saved')}</span>}
+        <button className="btn-primary" onClick={save}>{t('adminx.saveSettings')}</button>
+        {saved && <span className="text-sm font-semibold text-success">{t('admin.saved')}</span>}
       </div>
 
       <DatabaseSection />
     </div>
+  )
+}
+
+function Block({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
+  return (
+    <section className="card p-5 sm:p-6">
+      <h2 className="section-title">{title}</h2>
+      {hint ? <p className="mb-4 mt-0.5 text-sm text-muted">{hint}</p> : <div className="mb-4" />}
+      {children}
+    </section>
   )
 }
 
@@ -540,30 +609,31 @@ function DatabaseSection() {
       await api.patch('/settings/db', { externalDsn: dsn })
       setStatus({ state: 'saved', msg: t('settings.dbRestartNote') })
     } catch (e: any) {
-      setStatus({ state: 'error', msg: e?.message ?? 'Erreur' })
+      setStatus({ state: 'error', msg: e?.message ?? t('authx.error') })
     }
   }
 
   return (
-    <section className="card p-6">
-      <h3 className="mb-1 flex items-center gap-2 font-semibold"><Database size={16} /> {t('settings.dbTitle')}</h3>
-      <p className="mb-3 text-xs text-muted">{t('settings.dbHint')}</p>
-      <div className="mb-3">
+    <section className="card p-5 sm:p-6">
+      <h2 className="section-title flex items-center gap-2"><Database size={18} /> {t('settings.dbTitle')}</h2>
+      <p className="mb-4 mt-0.5 text-sm text-muted">{t('settings.dbHint')}</p>
+      <div className="mb-4">
         {usingExternal
           ? <span className="chip text-success">{t('settings.dbUsingExternal')}</span>
           : <span className="chip text-muted">{t('settings.dbUsingPrimary')}</span>}
       </div>
-      <label className="label">{t('settings.dbExternalDsn')}</label>
-      <input
-        className="input font-mono text-xs"
-        value={dsn}
-        onChange={(e) => setDsn(e.target.value)}
-        placeholder="host=db.example.com port=5432 user=campmenu password=… dbname=campmenu sslmode=require"
-      />
-      <div className="mt-3 flex items-center gap-3">
+      <Field label={t('settings.dbExternalDsn')}>
+        <input
+          className="input font-mono !text-xs"
+          value={dsn}
+          onChange={(e) => setDsn(e.target.value)}
+          placeholder="host=db.example.com port=5432 user=campmenu password=… dbname=campmenu sslmode=require"
+        />
+      </Field>
+      <div className="mt-4 flex flex-wrap items-center gap-3">
         <button className="btn-primary" onClick={save} disabled={status.state === 'saving'}>{t('common.save')}</button>
-        {status.state === 'saved' && <span className="text-sm text-success">{status.msg}</span>}
-        {status.state === 'error' && <span className="text-sm text-danger">{status.msg}</span>}
+        {status.state === 'saved' && <span className="text-sm font-semibold text-success">{status.msg}</span>}
+        {status.state === 'error' && <span className="text-sm font-semibold text-danger">{status.msg}</span>}
       </div>
     </section>
   )

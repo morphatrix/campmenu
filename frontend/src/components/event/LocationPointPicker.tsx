@@ -7,7 +7,7 @@ const LocationMap = lazy(() => import('../LocationMap'))
 
 function MapFallback({ height = 340 }: { height?: number }) {
   return (
-    <div style={{ height }} className="grid w-full place-items-center rounded-lg border border-border text-muted">
+    <div style={{ height }} className="grid w-full place-items-center rounded-card border border-border bg-sunken text-muted">
       <Loader2 size={20} className="animate-spin" />
     </div>
   )
@@ -72,37 +72,38 @@ export default function LocationPointPicker({
 
   return (
     <div>
-      <label className="label">{t('locations.mapPoint')}</label>
+      <p className="label">{t('locations.mapPoint')}</p>
       <p className="mb-2 text-xs text-muted">{t('locations.mapHint')}</p>
 
-      <div className="mb-2 flex flex-wrap gap-2">
-        <div className="relative min-w-56 flex-1">
-          <Search size={15} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted" />
+      <div className="mb-2 flex gap-2">
+        <div className="relative min-w-0 flex-1">
+          <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
           <input
-            className="input pl-8"
+            className="input pl-9"
             placeholder={t('locations.searchAddress')}
+            aria-label={t('locations.searchAddress')}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); search() } }}
           />
         </div>
         <button type="button" className="btn-ghost" onClick={search} disabled={searching || !query.trim()}>
-          {searching ? <Loader2 size={15} className="animate-spin" /> : <Search size={15} />} {t('locations.searchGo')}
+          {searching ? <Loader2 size={15} className="animate-spin" /> : <Search size={15} />} <span className="hidden sm:inline">{t('locations.searchGo')}</span>
         </button>
       </div>
 
-      {error && <p className="mb-2 text-xs text-danger">{error}</p>}
+      {error && <p className="field-error mb-2">{error}</p>}
 
       {results.length > 0 && (
-        <ul className="mb-2 max-h-32 overflow-y-auto rounded-lg border border-border">
+        <ul className="mb-2 max-h-40 divide-y divide-border overflow-y-auto rounded-card border border-border bg-card">
           {results.map((r, i) => (
             <li key={i}>
               <button
                 type="button"
-                className="block w-full px-3 py-1.5 text-left text-xs hover:bg-surface"
+                className="flex min-h-[40px] w-full items-start gap-2 px-3 py-2 text-left text-sm hover:bg-sunken"
                 onClick={() => setFocus({ lat: r.lat, lon: r.lon, zoom: 16, nonce: Date.now() })}
               >
-                <MapPin size={11} className="mr-1 inline text-brand" />{r.label}
+                <MapPin size={14} className="mt-0.5 shrink-0 text-brand" /> <span className="min-w-0 break-words">{r.label}</span>
               </button>
             </li>
           ))}
@@ -113,24 +114,24 @@ export default function LocationPointPicker({
         <LocationMap value={value} onPick={pick} focus={focus} />
       </Suspense>
 
-      <div className="mt-2 flex flex-wrap items-center gap-3 text-sm">
+      <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
         {value ? (
           <>
-            <span className="inline-flex items-center gap-1 text-muted">
+            <span className="tnum inline-flex items-center gap-1.5 text-muted">
               <MapPin size={14} className="text-brand" />
               {value.lat.toFixed(5)}, {value.lon.toFixed(5)}
             </span>
             {value.alt != null && (
-              <span className="inline-flex items-center gap-1 text-muted">
+              <span className="tnum inline-flex items-center gap-1.5 text-muted">
                 <Mountain size={14} className="text-brand" /> {value.alt} m
               </span>
             )}
-            <button type="button" className="btn-ghost text-xs" onClick={() => onChange(null)}>
+            <button type="button" className="btn-quiet btn-sm" onClick={() => onChange(null)}>
               <X size={13} /> {t('locations.clearPoint')}
             </button>
           </>
         ) : (
-          <span className="text-xs text-muted">{t('locations.noPoint')}</span>
+          <span className="hint !mt-0">{t('locations.noPoint')}</span>
         )}
       </div>
     </div>

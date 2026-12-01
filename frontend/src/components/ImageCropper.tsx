@@ -107,10 +107,20 @@ export default function ImageCropper({
   }
 
   return (
-    <Modal title={t('profile.cropTitle')} onClose={onCancel}>
+    <Modal
+      title={t('profile.cropTitle')}
+      onClose={onCancel}
+      footer={
+        <>
+          <button type="button" className="btn-ghost" onClick={onCancel}>{t('common.cancel')}</button>
+          <button type="button" className="btn-primary" onClick={confirm} disabled={!img}>{t('imageUpload.cropApply')}</button>
+        </>
+      }
+    >
       <div className="flex flex-col items-center gap-4">
+        <p className="self-start text-sm text-muted">{t('imageUpload.cropHint')}</p>
         <div
-          className={`relative touch-none select-none overflow-hidden bg-surface ${shape === 'circle' ? 'rounded-full' : 'rounded-lg'}`}
+          className={`relative max-w-full cursor-grab touch-none select-none overflow-hidden bg-sunken active:cursor-grabbing ${shape === 'circle' ? 'rounded-full' : 'rounded-card'}`}
           style={{ width: viewW, height: viewH }}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
@@ -132,7 +142,7 @@ export default function ImageCropper({
               }}
             />
           )}
-          <div className={`pointer-events-none absolute inset-0 ring-2 ring-white/70 ${shape === 'circle' ? 'rounded-full' : 'rounded-lg'}`} />
+          <div className={`pointer-events-none absolute inset-0 ring-2 ring-inset ring-brand ${shape === 'circle' ? 'rounded-full' : 'rounded-card'}`} />
         </div>
         <input
           type="range"
@@ -141,13 +151,9 @@ export default function ImageCropper({
           step={0.01}
           value={scale}
           onChange={(e) => onZoom(+e.target.value)}
-          className="w-full"
+          className="w-full max-w-xs accent-brand"
           aria-label={t('profile.cropZoom')}
         />
-        <div className="flex justify-end gap-2 self-stretch">
-          <button className="btn-ghost" onClick={onCancel}>{t('common.cancel')}</button>
-          <button className="btn-primary" onClick={confirm}>{t('common.save')}</button>
-        </div>
       </div>
     </Modal>
   )

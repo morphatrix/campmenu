@@ -1,9 +1,11 @@
 import { FormEvent, useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { Smartphone, Tent } from 'lucide-react'
+import { Smartphone } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { ApiError } from '../lib/api'
+import AuthShell from '../components/AuthShell'
+import Field from '../components/ui/Field'
 
 export default function LoginPage() {
   const { t } = useTranslation()
@@ -26,42 +28,36 @@ export default function LoginPage() {
       await login(email, password)
       navigate('/')
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Erreur')
+      setError(err instanceof ApiError ? err.message : t('authx.error'))
     } finally {
       setBusy(false)
     }
   }
 
   return (
-    <div className="grid min-h-screen place-items-center px-4">
-      <div className="card w-full max-w-sm p-8">
-        <div className="mb-6 flex flex-col items-center gap-2">
-          <Tent className="text-brand" size={36} />
-          <h1 className="text-xl font-bold">CampMenu</h1>
-          <p className="text-center text-sm text-muted">{t('app.tagline')}</p>
-        </div>
-        <form onSubmit={onSubmit} className="space-y-4">
-          <div>
-            <label className="label">{t('auth.email')}</label>
-            <input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-          </div>
-          <div>
-            <label className="label">{t('auth.password')}</label>
-            <input className="input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required />
-          </div>
-          {error && <p className="text-sm text-danger">{error}</p>}
-          <button className="btn-primary w-full" disabled={busy}>{t('auth.signIn')}</button>
-        </form>
-        <div className="mt-4 text-center">
-          <Link to="/forgot" className="text-sm text-brand hover:underline">{t('auth.forgot')}</Link>
-        </div>
-        <p className="mt-3 text-center text-xs text-muted">{t('auth.noAccount')}</p>
-        <div className="mt-4 border-t border-border pt-3 text-center">
-          <Link to="/install" className="inline-flex items-center gap-1 text-sm text-brand hover:underline">
+    <AuthShell
+      title={t('auth.login')}
+      footer={
+        <>
+          <p>{t('auth.noAccount')}</p>
+          <Link to="/install" className="inline-flex items-center gap-1.5 font-semibold text-brand hover:underline">
             <Smartphone size={15} /> {t('install.link')}
           </Link>
+        </>
+      }
+    >
+      <form onSubmit={onSubmit} className="space-y-4">
+        <Field label={t('auth.email')}>
+          <input className="input" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+        </Field>
+        <Field label={t('auth.password')} error={error}>
+          <input className="input" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+        </Field>
+        <button className="btn-primary w-full" disabled={busy}>{t('auth.signIn')}</button>
+        <div className="text-center">
+          <Link to="/forgot" className="text-sm text-muted hover:text-fg hover:underline">{t('auth.forgot')}</Link>
         </div>
-      </div>
-    </div>
+      </form>
+    </AuthShell>
   )
 }

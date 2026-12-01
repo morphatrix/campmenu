@@ -6,6 +6,7 @@ import './index.css'
 import App from './App'
 import { AuthProvider } from './context/AuthContext'
 import { LiveProvider } from './context/LiveContext'
+import { FeedbackProvider } from './components/ui/Feedback'
 
 // Register the service worker (enables PWA install + offline shell).
 if ('serviceWorker' in navigator) {
@@ -19,7 +20,9 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
     <BrowserRouter>
       <AuthProvider>
         <LiveProvider>
-          <App />
+          <FeedbackProvider>
+            <App />
+          </FeedbackProvider>
         </LiveProvider>
       </AuthProvider>
     </BrowserRouter>
