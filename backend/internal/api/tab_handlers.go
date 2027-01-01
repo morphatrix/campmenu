@@ -13,7 +13,7 @@ import (
 type createTabReq struct {
 	Name              string         `json:"name"`
 	Icon              string         `json:"icon"`
-	Kind              string         `json:"kind"` // MENUS | LOCATIONS | (empty => MATRIX)
+	Kind              string         `json:"kind"` // MENUS | LOCATIONS | GAMES | (empty => MATRIX)
 	WithRecipes       bool           `json:"withRecipes"`
 	Voted             *bool          `json:"voted"`
 	ListID            *uuid.UUID     `json:"listId"`
@@ -42,8 +42,8 @@ func (s *Server) handleCreateTab(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Special single-instance tabs (Menus, Locations) added after creation.
-	if req.Kind == string(models.TabMenus) || req.Kind == string(models.TabLocations) {
+	// Special single-instance tabs (Menus, Locations, Games) added after creation.
+	if req.Kind == string(models.TabMenus) || req.Kind == string(models.TabLocations) || req.Kind == string(models.TabGames) {
 		kind := models.TabKind(req.Kind)
 		var cnt int64
 		s.DB.Model(&models.EventTab{}).Where("event_id = ? AND kind = ?", eventID, kind).Count(&cnt)
@@ -58,6 +58,13 @@ func (s *Server) handleCreateTab(w http.ResponseWriter, r *http.Request) {
 			}
 			if icon == "" {
 				icon = "utensils"
+			}
+		} else if kind == models.TabGames {
+			if name == "" {
+				name = "Jeux"
+			}
+			if icon == "" {
+				icon = "dices"
 			}
 		} else {
 			if name == "" {

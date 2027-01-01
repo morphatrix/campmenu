@@ -199,6 +199,7 @@ export default function TabBar({
                 <option value="">{t('lists.chooseList')}</option>
                 {!tabs.some((x) => x.kind === 'MENUS') && <option value="kind:MENUS">{t('events.includeMenus')}</option>}
                 {!tabs.some((x) => x.kind === 'LOCATIONS') && <option value="kind:LOCATIONS">{t('events.includeLocations')}</option>}
+                {!tabs.some((x) => x.kind === 'GAMES') && <option value="kind:GAMES">{t('nav.games')}</option>}
                 {lists.map((l) => <option key={l.id} value={l.id}>{l.name}{l.voted ? '' : t('lists.notVotedSuffix')}</option>)}
                 <option value="__new__">{t('lists.newList')}</option>
               </select>

@@ -168,7 +168,7 @@ function CreateEventModal({ onClose, onCreated }: { onClose: () => void; onCreat
   const [endDate, setEnd] = useState('')
   const [participants, setParticipants] = useState(6)
   const [photoUrl, setPhotoUrl] = useState('')
-  const [tabs, setTabs] = useState({ menus: true, breakfast: true, slopes: false, locations: false })
+  const [tabs, setTabs] = useState({ menus: true, breakfast: true, slopes: false, locations: false, games: false })
 
   function toggle(key: keyof typeof tabs) {
     setTabs((s) => ({ ...s, [key]: !s[key] }))
@@ -186,6 +186,7 @@ function CreateEventModal({ onClose, onCreated }: { onClose: () => void; onCreat
       includeBreakfast: tabs.breakfast,
       includeSlopes: tabs.slopes,
       includeLocations: tabs.locations,
+      includeGames: tabs.games,
     })
     onCreated()
   }
@@ -231,6 +232,7 @@ function CreateEventModal({ onClose, onCreated }: { onClose: () => void; onCreat
             {checkbox('breakfast', t('events.includeBreakfast'))}
             {checkbox('slopes', t('events.includeSlopes'))}
             {checkbox('locations', t('events.includeLocations'))}
+            {checkbox('games', t('nav.games'))}
           </div>
           <p className="hint">{t('evs.tabsLabelHint')}</p>
         </fieldset>

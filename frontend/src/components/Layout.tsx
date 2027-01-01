@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { CalendarDays, BookOpen, Martini, ListChecks, User as UserIcon, Shield, LogOut, Tent, X, Menu as MenuIcon, ChevronLeft } from 'lucide-react'
+import { CalendarDays, BookOpen, Martini, Dices, ListChecks, User as UserIcon, Shield, LogOut, Tent, X, Menu as MenuIcon, ChevronLeft } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { api, resolveAsset } from '../lib/api'
 import { useAuth } from '../context/AuthContext'
@@ -57,12 +57,13 @@ export default function Layout() {
   const events: NavItem = { to: eventsTo, label: t('nav.events'), icon: CalendarDays, end: true }
   const recipes: NavItem = { to: '/recipes', label: t('nav.recipes'), icon: BookOpen }
   const cocktails: NavItem = { to: '/cocktails', label: t('nav.cocktails'), icon: Martini }
+  const games: NavItem = { to: '/games', label: t('nav.games'), icon: Dices }
   const lists: NavItem = { to: '/lists', label: t('nav.lists'), icon: ListChecks }
   const profile: NavItem = { to: '/profile', label: t('nav.profile'), icon: UserIcon }
   const staff = isStaff(user)
   const adminLabel = isAdmin(user) ? t('nav.admin') : t('nav.manage')
 
-  const desktopItems = [events, recipes, cocktails, lists]
+  const desktopItems = [events, recipes, cocktails, games, lists]
   const mobileItems = [events, recipes, lists, profile]
 
   const accountMenu = [
@@ -72,10 +73,11 @@ export default function Layout() {
   ]
   const moreMenu = [
     { label: t('nav.cocktails'), icon: Martini, onSelect: () => navigate('/cocktails') },
+    { label: t('nav.games'), icon: Dices, onSelect: () => navigate('/games') },
     ...(staff ? [{ label: adminLabel, icon: Shield, onSelect: () => navigate('/admin') }] : []),
     { label: t('nav.logout'), icon: LogOut, onSelect: handleLogout, danger: true },
   ]
-  const moreActive = ['/cocktails', '/admin'].some((p) => location.pathname.startsWith(p))
+  const moreActive = ['/cocktails', '/games', '/admin'].some((p) => location.pathname.startsWith(p))
 
   const wide = /^\/events\/[^/]+/.test(location.pathname)
   const container = wide ? 'max-w-[1600px]' : 'max-w-6xl'

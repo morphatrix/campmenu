@@ -171,6 +171,7 @@ const (
 	TabShopping  TabKind = "SHOPPING"  // mandatory, non-removable
 	TabMatrix    TabKind = "MATRIX"    // breakfast / slopes / custom: participant x article grid
 	TabLocations TabKind = "LOCATIONS" // candidate lodgings + weighted podium votes
+	TabGames     TabKind = "GAMES"     // shared game catalog + participants' preferences
 )
 
 // EventTab is a modular tab attached to an event.
@@ -277,6 +278,39 @@ type LocationVote struct {
 	UserID     uuid.UUID `gorm:"type:uuid;uniqueIndex:idx_event_user_rank" json:"userId"`
 	Rank       int       `gorm:"uniqueIndex:idx_event_user_rank" json:"rank"`
 	LocationID uuid.UUID `gorm:"type:uuid;index" json:"locationId"`
+}
+
+// Game is an entry of the permanent game catalog, shared by every event.
+type Game struct {
+	Base
+	Name      string    `gorm:"not null" json:"name"`
+	PhotoURL  string    `json:"photoUrl"`
+	CreatedBy uuid.UUID `gorm:"type:uuid" json:"createdBy"`
+}
+
+// Ways of voting for games. PROTOTYPE: the three coexist so they can be compared
+// on the dev site; only the chosen one is meant to stay.
+const (
+	GameVoteLike  = "like"  // value 1
+	GameVoteLevel = "level" // 2 = keen, 1 = why not, -1 = no thanks
+	GameVoteRank  = "rank"  // value = position in the user's ordered list, 1 = favourite
+)
+
+// GameVote is a participant's preference for a game at an event.
+type GameVote struct {
+	Base
+	EventID uuid.UUID `gorm:"type:uuid;uniqueIndex:idx_game_vote" json:"eventId"`
+	UserID  uuid.UUID `gorm:"type:uuid;uniqueIndex:idx_game_vote" json:"userId"`
+	GameID  uuid.UUID `gorm:"type:uuid;index;uniqueIndex:idx_game_vote" json:"gameId"`
+	Mode    string    `gorm:"type:varchar(8);not null;uniqueIndex:idx_game_vote" json:"mode"`
+	Value   int       `gorm:"not null" json:"value"`
+}
+
+// GamePick marks a game the organizers decided to take along to an event.
+type GamePick struct {
+	Base
+	EventID uuid.UUID `gorm:"type:uuid;uniqueIndex:idx_game_pick" json:"eventId"`
+	GameID  uuid.UUID `gorm:"type:uuid;uniqueIndex:idx_game_pick" json:"gameId"`
 }
 
 // ProductList is a catalog of articles (e.g. "Sur les pistes") from which matrix
@@ -451,5 +485,8 @@ func AllModels() []any {
 		&ShoppingEntry{},
 		&Location{},
 		&LocationVote{},
+		&Game{},
+		&GameVote{},
+		&GamePick{},
 	}
 }

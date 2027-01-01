@@ -133,6 +133,15 @@ func (s *Server) Router() http.Handler {
 			r.Patch("/locations/{id}", s.handleUpdateLocation)
 			r.Delete("/locations/{id}", s.handleDeleteLocation)
 
+			// Games: permanent catalog + preferences per event.
+			r.Get("/games", s.handleListGames)
+			r.Post("/games", s.handleCreateGame)
+			r.Patch("/games/{id}", s.handleUpdateGame)
+			r.Delete("/games/{id}", s.handleDeleteGame)
+			r.Get("/events/{eventID}/games", s.handleListEventGames)
+			r.Put("/events/{eventID}/games/ranking", s.handleSetGameRanking)
+			r.Put("/events/{eventID}/games/{gameID}/vote", s.handleSetGameVote)
+
 			// Recipes (library).
 			r.Get("/recipes", s.handleListRecipes)
 			r.Get("/recipes/{id}", s.handleGetRecipe)
@@ -180,6 +189,7 @@ func (s *Server) Router() http.Handler {
 				r.Delete("/events/{eventID}/participants/{userID}", s.handleRemoveParticipant)
 
 				r.Post("/locations/{id}/promote", s.handlePromoteLocation)
+				r.Put("/events/{eventID}/games/{gameID}/pick", s.handlePickGame)
 
 				r.Post("/events/{eventID}/tabs", s.handleCreateTab)
 				r.Put("/events/{eventID}/tabs/order", s.handleReorderTabs)

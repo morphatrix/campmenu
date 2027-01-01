@@ -15,6 +15,7 @@ import InstallPage from './pages/InstallPage'
 import EventsPage from './pages/EventsPage'
 import EventDetailPage from './pages/EventDetailPage'
 import RecipesPage from './pages/RecipesPage'
+import GamesPage from './pages/GamesPage'
 import ListsPage from './pages/ListsPage'
 import ProfilePage from './pages/ProfilePage'
 import AdminPage from './pages/AdminPage'
@@ -60,6 +61,7 @@ export default function App() {
         <Route path="/events/:id" element={<EventDetailPage />} />
         <Route path="/recipes" element={<RecipesPage />} />
         <Route path="/cocktails" element={<RecipesPage cocktails />} />
+        <Route path="/games" element={<GamesPage />} />
         <Route path="/lists" element={<ListsPage />} />
         <Route path="/profile" element={<ProfilePage />} />
         <Route path="/admin" element={<AdminPage />} />

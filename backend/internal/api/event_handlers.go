@@ -34,6 +34,7 @@ type createEventReq struct {
 	IncludeBreakfast    *bool     `json:"includeBreakfast"`
 	IncludeSlopes       *bool     `json:"includeSlopes"`
 	IncludeLocations    *bool     `json:"includeLocations"`
+	IncludeGames        *bool     `json:"includeGames"`
 }
 
 func boolOr(p *bool, def bool) bool {
@@ -93,6 +94,9 @@ func (s *Server) handleCreateEvent(w http.ResponseWriter, r *http.Request) {
 		}
 		if boolOr(req.IncludeLocations, false) {
 			add(models.EventTab{Kind: models.TabLocations, Name: "Locations", Icon: "map-pin", Removable: true})
+		}
+		if boolOr(req.IncludeGames, false) {
+			add(models.EventTab{Kind: models.TabGames, Name: "Jeux", Icon: "dices", Removable: true})
 		}
 		add(models.EventTab{Kind: models.TabShopping, Name: "Liste de courses", Icon: "shopping-cart", Removable: false})
 		if err := tx.Create(&tabs).Error; err != nil {
@@ -277,6 +281,8 @@ func (s *Server) handleDeleteEvent(w http.ResponseWriter, r *http.Request) {
 	s.DB.Where("event_id = ?", id).Delete(&models.ShoppingEntry{})
 	s.DB.Where("event_id = ?", id).Delete(&models.LocationVote{})
 	s.DB.Where("event_id = ?", id).Delete(&models.Location{})
+	s.DB.Where("event_id = ?", id).Delete(&models.GameVote{})
+	s.DB.Where("event_id = ?", id).Delete(&models.GamePick{})
 	s.DB.Delete(&models.Event{}, "id = ?", id)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }

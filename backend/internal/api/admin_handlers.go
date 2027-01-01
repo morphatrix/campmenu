@@ -179,6 +179,7 @@ func (s *Server) handleAdminDeleteUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.DB.Where("user_id = ?", id).Delete(&models.EventParticipant{})
+	s.DB.Where("user_id = ?", id).Delete(&models.GameVote{})
 	s.DB.Delete(&models.User{}, "id = ?", id)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }

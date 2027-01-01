@@ -41,7 +41,7 @@ export interface User {
   impersonating?: boolean
 }
 
-export type TabKind = 'MENUS' | 'SHOPPING' | 'MATRIX' | 'LOCATIONS'
+export type TabKind = 'MENUS' | 'SHOPPING' | 'MATRIX' | 'LOCATIONS' | 'GAMES'
 
 export interface TabArticle {
   id: string
@@ -157,6 +157,27 @@ export interface Location {
   altitude?: number | null
   score: number
   voters?: { userId: string; rank: number }[]
+}
+
+export interface Game {
+  id: string
+  name: string
+  photoUrl: string
+  createdBy: string
+}
+
+// PROTOTYPE: three ways of voting coexist so they can be compared on dev.
+export type GameVoteMode = 'like' | 'level' | 'rank'
+
+export interface GameVote {
+  userId: string
+  mode: GameVoteMode
+  value: number
+}
+
+export interface EventGame extends Game {
+  picked: boolean
+  votes: GameVote[]
 }
 
 export interface LocationsResponse {

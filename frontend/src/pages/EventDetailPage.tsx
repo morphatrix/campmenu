@@ -15,6 +15,7 @@ import MenuGrid from '../components/event/MenuGrid'
 import MatrixTab from '../components/event/MatrixTab'
 import ShoppingTab from '../components/event/ShoppingTab'
 import LocationsTab from '../components/event/LocationsTab'
+import GamesTab from '../components/event/GamesTab'
 import ParticipantsPanel from '../components/event/ParticipantsPanel'
 import ParticipantsReadOnly from '../components/event/ParticipantsReadOnly'
 import EditEventModal from '../components/event/EditEventModal'
@@ -100,6 +101,7 @@ export default function EventDetailPage() {
         {tab?.kind === 'MENUS' && <MenuGrid event={event} effectiveParticipants={effectiveParticipants} />}
         {tab?.kind === 'MATRIX' && <MatrixTab tab={tab} event={event} isAdmin={isAdmin} effectiveParticipants={effectiveParticipants} onChange={load} />}
         {tab?.kind === 'LOCATIONS' && <LocationsTab event={event} isAdmin={isAdmin} effectiveParticipants={effectiveParticipants} />}
+        {tab?.kind === 'GAMES' && <GamesTab event={event} isAdmin={isAdmin} />}
         {tab?.kind === 'SHOPPING' && <ShoppingTab event={event} />}
       </div>
 
