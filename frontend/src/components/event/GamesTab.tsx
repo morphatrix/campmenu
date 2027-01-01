@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DndContext, DragEndEvent, PointerSensor, closestCenter, useSensor, useSensors } from '@dnd-kit/core'
 import { SortableContext, arrayMove, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
@@ -37,7 +37,17 @@ export default function GamesTab({ event, isAdmin }: { event: Event; isAdmin: bo
   })
   const me = user?.id ?? ''
 
-  async function load() { setGames(await api.get<EventGame[]>(`/events/${event.id}/games`)) }
+  // Saves run one after the other, and a reload that overlaps one is dropped:
+  // its answer may predate the latest tap and would undo it on screen.
+  const queue = useRef<Promise<unknown>>(Promise.resolve())
+  const pending = useRef(0)
+  const version = useRef(0)
+
+  async function load() {
+    const started = version.current
+    const res = await api.get<EventGame[]>(`/events/${event.id}/games`)
+    if (pending.current === 0 && started === version.current) setGames(res)
+  }
   useEffect(() => { load() }, [event.id])
   useLive(load)
 
@@ -56,23 +66,28 @@ export default function GamesTab({ event, isAdmin }: { event: Event; isAdmin: bo
   }
 
   // Show the change at once, then save; reload puts the truth back on failure.
-  async function save(next: EventGame[], call: Promise<unknown>) {
+  function save(next: EventGame[], call: () => Promise<unknown>) {
     setGames(next)
-    try { await call } catch (e: any) { toast(e?.message || t('games.voteFailed')) }
-    load()
+    version.current++
+    pending.current++
+    queue.current = queue.current
+      .then(call)
+      .catch((e: any) => toast(e?.message || t('games.voteFailed')))
+      .then(() => { if (--pending.current === 0) return load() })
+      .catch(() => {})
   }
   function withMyVote(g: EventGame, value: number): EventGame {
     const votes = g.votes.filter((v) => !(v.mode === mode && v.userId === me))
     return { ...g, votes: value ? [...votes, { userId: me, mode, value }] : votes }
   }
   function vote(id: string, value: number) {
-    save(games!.map((g) => (g.id === id ? withMyVote(g, value) : g)), api.put(`/events/${event.id}/games/${id}/vote`, { mode, value }))
+    save(games!.map((g) => (g.id === id ? withMyVote(g, value) : g)), () => api.put(`/events/${event.id}/games/${id}/vote`, { mode, value }))
   }
   function rank(ids: string[]) {
-    save(games!.map((g) => withMyVote(g, ids.indexOf(g.id) + 1)), api.put(`/events/${event.id}/games/ranking`, { gameIds: ids }))
+    save(games!.map((g) => withMyVote(g, ids.indexOf(g.id) + 1)), () => api.put(`/events/${event.id}/games/ranking`, { gameIds: ids }))
   }
   function pick(g: EventGame) {
-    save(games!.map((x) => (x.id === g.id ? { ...x, picked: !g.picked } : x)), api.put(`/events/${event.id}/games/${g.id}/pick`, { picked: !g.picked }))
+    save(games!.map((x) => (x.id === g.id ? { ...x, picked: !g.picked } : x)), () => api.put(`/events/${event.id}/games/${g.id}/pick`, { picked: !g.picked }))
   }
 
   const myValue = (g: EventGame) => g.votes.find((v) => v.mode === mode && v.userId === me)?.value ?? 0
