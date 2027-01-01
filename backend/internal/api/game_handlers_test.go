@@ -1,29 +1,11 @@
 package api
 
-import (
-	"testing"
-
-	"github.com/morphatrix/campmenu/internal/models"
-)
+import "testing"
 
 func TestValidGameVote(t *testing.T) {
-	cases := []struct {
-		mode  string
-		value int
-		want  bool
-	}{
-		{models.GameVoteLike, 1, true},
-		{models.GameVoteLike, 0, true},
-		{models.GameVoteLike, 2, false},
-		{models.GameVoteLevel, 2, true},
-		{models.GameVoteLevel, -1, true},
-		{models.GameVoteLevel, 3, false},
-		{models.GameVoteRank, 1, false}, // ranking has its own endpoint
-		{"", 1, false},
-	}
-	for _, c := range cases {
-		if got := validGameVote(c.mode, c.value); got != c.want {
-			t.Errorf("validGameVote(%q, %d) = %v, want %v", c.mode, c.value, got, c.want)
+	for value, want := range map[int]bool{2: true, 1: true, -1: true, 0: false, 3: false, -2: false} {
+		if got := validGameVote(value); got != want {
+			t.Errorf("validGameVote(%d) = %v, want %v", value, got, want)
 		}
 	}
 }

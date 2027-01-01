@@ -126,7 +126,6 @@ func (s *Server) handleDeleteGame(w http.ResponseWriter, r *http.Request) {
 
 type gameVoteOut struct {
 	UserID uuid.UUID `json:"userId"`
-	Mode   string    `json:"mode"`
 	Value  int       `json:"value"`
 }
 
@@ -165,7 +164,7 @@ func (s *Server) handleListEventGames(w http.ResponseWriter, r *http.Request) {
 
 	byGame := map[uuid.UUID][]gameVoteOut{}
 	for _, v := range votes {
-		byGame[v.GameID] = append(byGame[v.GameID], gameVoteOut{UserID: v.UserID, Mode: v.Mode, Value: v.Value})
+		byGame[v.GameID] = append(byGame[v.GameID], gameVoteOut{UserID: v.UserID, Value: v.Value})
 	}
 	picked := map[uuid.UUID]bool{}
 	for _, p := range picks {
@@ -183,21 +182,14 @@ func (s *Server) handleListEventGames(w http.ResponseWriter, r *http.Request) {
 }
 
 type gameVoteReq struct {
-	Mode  string `json:"mode"`
-	Value int    `json:"value"` // 0 removes the vote
+	Value int `json:"value"` // 0 removes the vote
 }
 
-func validGameVote(mode string, value int) bool {
-	switch mode {
-	case models.GameVoteLike:
-		return value == 0 || value == 1
-	case models.GameVoteLevel:
-		return value == 0 || value == 1 || value == 2 || value == -1
-	}
-	return false
+func validGameVote(value int) bool {
+	return value == models.GameVoteKeen || value == models.GameVoteMaybe || value == models.GameVoteNo
 }
 
-// handleSetGameVote sets (or clears) the caller's like/level vote for a game.
+// handleSetGameVote sets (or clears) the caller's opinion on a game.
 func (s *Server) handleSetGameVote(w http.ResponseWriter, r *http.Request) {
 	eventID, ok := s.eventForGames(w, r)
 	if !ok {
@@ -209,7 +201,7 @@ func (s *Server) handleSetGameVote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req gameVoteReq
-	if err := decode(r, &req); err != nil || !validGameVote(req.Mode, req.Value) {
+	if err := decode(r, &req); err != nil || (req.Value != 0 && !validGameVote(req.Value)) {
 		writeError(w, http.StatusBadRequest, "vote invalide")
 		return
 	}
@@ -219,61 +211,14 @@ func (s *Server) handleSetGameVote(w http.ResponseWriter, r *http.Request) {
 	}
 	uid := userIDFrom(r)
 	if req.Value == 0 {
-		err = s.DB.Where("event_id = ? AND user_id = ? AND game_id = ? AND mode = ?", eventID, uid, gameID, req.Mode).
+		err = s.DB.Where("event_id = ? AND user_id = ? AND game_id = ?", eventID, uid, gameID).
 			Delete(&models.GameVote{}).Error
 	} else {
 		err = s.DB.Clauses(clause.OnConflict{
-			Columns:   []clause.Column{{Name: "event_id"}, {Name: "user_id"}, {Name: "game_id"}, {Name: "mode"}},
+			Columns:   []clause.Column{{Name: "event_id"}, {Name: "user_id"}, {Name: "game_id"}},
 			DoUpdates: clause.AssignmentColumns([]string{"value", "updated_at"}),
-		}).Create(&models.GameVote{EventID: eventID, UserID: uid, GameID: gameID, Mode: req.Mode, Value: req.Value}).Error
+		}).Create(&models.GameVote{EventID: eventID, UserID: uid, GameID: gameID, Value: req.Value}).Error
 	}
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "vote impossible")
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
-}
-
-type gameRankingReq struct {
-	GameIDs []uuid.UUID `json:"gameIds"`
-}
-
-// handleSetGameRanking replaces the caller's ordered list of favourite games.
-func (s *Server) handleSetGameRanking(w http.ResponseWriter, r *http.Request) {
-	eventID, ok := s.eventForGames(w, r)
-	if !ok {
-		return
-	}
-	var req gameRankingReq
-	if err := decode(r, &req); err != nil {
-		writeError(w, http.StatusBadRequest, "corps de requête invalide")
-		return
-	}
-	var known []uuid.UUID
-	s.DB.Model(&models.Game{}).Pluck("id", &known)
-	valid := make(map[uuid.UUID]bool, len(known))
-	for _, id := range known {
-		valid[id] = true
-	}
-	uid := userIDFrom(r)
-	rows := []models.GameVote{}
-	for _, id := range req.GameIDs {
-		if !valid[id] {
-			continue
-		}
-		valid[id] = false // ignore duplicates
-		rows = append(rows, models.GameVote{EventID: eventID, UserID: uid, GameID: id, Mode: models.GameVoteRank, Value: len(rows) + 1})
-	}
-	err := s.DB.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Where("event_id = ? AND user_id = ? AND mode = ?", eventID, uid, models.GameVoteRank).
-			Delete(&models.GameVote{}).Error; err != nil {
-			return err
-		}
-		if len(rows) == 0 {
-			return nil
-		}
-		return tx.Create(&rows).Error
-	})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "vote impossible")
 		return

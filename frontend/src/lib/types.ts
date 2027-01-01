@@ -166,13 +166,9 @@ export interface Game {
   createdBy: string
 }
 
-// PROTOTYPE: three ways of voting coexist so they can be compared on dev.
-export type GameVoteMode = 'like' | 'level' | 'rank'
-
 export interface GameVote {
   userId: string
-  mode: GameVoteMode
-  value: number
+  value: number // 2 = keen, 1 = why not, -1 = no thanks
 }
 
 export interface EventGame extends Game {
@@ -381,6 +377,7 @@ export interface TransferBundle {
   events: EventExport[]
   users: UserExport[]
   productLists: ProductListExport[]
+  games?: { name: string; photoUrl: string }[] // absent from files exported before the games catalog
 }
 
 export interface PreviewItem {
@@ -394,6 +391,7 @@ export interface ImportPreview {
   events: PreviewItem[]
   users: PreviewItem[]
   productLists: PreviewItem[]
+  games: PreviewItem[]
 }
 
 export interface ImportCommitResult {
@@ -401,6 +399,7 @@ export interface ImportCommitResult {
   importedRecipes: number
   importedEvents: number
   importedProductLists: number
+  importedGames: number
   skipped: string[]
 }
 

@@ -42,6 +42,15 @@ type TransferBundle struct {
 	Events       []EventExport       `json:"events"`
 	Users        []UserExport        `json:"users"`
 	ProductLists []ProductListExport `json:"productLists"`
+	Games        []GameExport        `json:"games"`
+}
+
+// GameExport is an entry of the permanent game catalog.
+type GameExport struct {
+	Name             string `json:"name"`
+	PhotoURL         string `json:"photoUrl"`
+	PhotoData        string `json:"photoData,omitempty"`
+	PhotoContentType string `json:"photoContentType,omitempty"`
 }
 
 // ProductListExport is a reusable catalog list (Listes page — EventID IS NULL).
@@ -129,6 +138,14 @@ type EventExport struct {
 	Locations           []LocationExport      `json:"locations"`
 	LocationVotes       []LocationVoteExport  `json:"locationVotes"`
 	Shopping            []ShoppingEntryExport `json:"shopping"`
+	GameVotes           []GameVoteExport      `json:"gameVotes"`
+	GamePicks           []string              `json:"gamePicks"` // names of the games taken along
+}
+
+type GameVoteExport struct {
+	UserEmail string `json:"userEmail"`
+	GameName  string `json:"gameName"`
+	Value     int    `json:"value"`
 }
 
 type ParticipantExport struct {
@@ -249,6 +266,7 @@ type exportReq struct {
 	EventIDs       []string `json:"eventIds"`
 	UserIDs        []string `json:"userIds"`
 	ProductListIDs []string `json:"productListIds"`
+	GameIDs        []string `json:"gameIds"`
 }
 
 func (s *Server) handleExport(w http.ResponseWriter, r *http.Request) {
@@ -291,6 +309,17 @@ func (s *Server) handleExport(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	if len(req.GameIDs) > 0 {
+		var games []models.Game
+		s.DB.Where("id IN (?)", req.GameIDs).Order("LOWER(name) asc").Find(&games)
+		for _, g := range games {
+			data, contentType := s.embedPhoto(g.PhotoURL)
+			bundle.Games = append(bundle.Games, GameExport{
+				Name: g.Name, PhotoURL: g.PhotoURL, PhotoData: data, PhotoContentType: contentType,
+			})
+		}
+	}
+
 	// Never serialize nil slices as JSON null — the frontend always expects
 	// arrays it can .filter()/.map() directly, even when a category is empty.
 	if bundle.Recipes == nil {
@@ -304,6 +333,9 @@ func (s *Server) handleExport(w http.ResponseWriter, r *http.Request) {
 	}
 	if bundle.ProductLists == nil {
 		bundle.ProductLists = []ProductListExport{}
+	}
+	if bundle.Games == nil {
+		bundle.Games = []GameExport{}
 	}
 
 	writeJSON(w, http.StatusOK, bundle)
@@ -531,6 +563,29 @@ func (s *Server) exportEvent(idStr string) (EventExport, error) {
 		})
 	}
 
+	gameNameByID := map[uuid.UUID]string{}
+	var games []models.Game
+	s.DB.Find(&games)
+	for _, g := range games {
+		gameNameByID[g.ID] = g.Name
+	}
+	out.GameVotes = []GameVoteExport{}
+	var gameVotes []models.GameVote
+	s.DB.Where("event_id = ?", ev.ID).Find(&gameVotes)
+	for _, v := range gameVotes {
+		if name, ok := gameNameByID[v.GameID]; ok {
+			out.GameVotes = append(out.GameVotes, GameVoteExport{UserEmail: s.emailByID(v.UserID), GameName: name, Value: v.Value})
+		}
+	}
+	out.GamePicks = []string{}
+	var picks []models.GamePick
+	s.DB.Where("event_id = ?", ev.ID).Find(&picks)
+	for _, p := range picks {
+		if name, ok := gameNameByID[p.GameID]; ok {
+			out.GamePicks = append(out.GamePicks, name)
+		}
+	}
+
 	if out.Participants == nil {
 		out.Participants = []ParticipantExport{}
 	}
@@ -566,6 +621,7 @@ type previewResp struct {
 	Events       []previewItem `json:"events"`
 	Users        []previewItem `json:"users"`
 	ProductLists []previewItem `json:"productLists"`
+	Games        []previewItem `json:"games"`
 }
 
 func eventNaturalKey(name string, start time.Time) string {
@@ -578,7 +634,7 @@ func (s *Server) handleImportPreview(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "fichier invalide")
 		return
 	}
-	resp := previewResp{Recipes: []previewItem{}, Events: []previewItem{}, Users: []previewItem{}, ProductLists: []previewItem{}}
+	resp := previewResp{Recipes: []previewItem{}, Events: []previewItem{}, Users: []previewItem{}, ProductLists: []previewItem{}, Games: []previewItem{}}
 	for _, rc := range bundle.Recipes {
 		var count int64
 		s.DB.Model(&models.Recipe{}).Where("LOWER(name) = LOWER(?)", rc.Name).Count(&count)
@@ -588,6 +644,10 @@ func (s *Server) handleImportPreview(w http.ResponseWriter, r *http.Request) {
 		var count int64
 		s.DB.Model(&models.ProductList{}).Where("LOWER(name) = LOWER(?) AND event_id IS NULL", l.Name).Count(&count)
 		resp.ProductLists = append(resp.ProductLists, previewItem{Key: l.Name, Label: l.Name, Exists: count > 0})
+	}
+	for _, g := range bundle.Games {
+		_, exists := findGameByName(s.DB, g.Name)
+		resp.Games = append(resp.Games, previewItem{Key: g.Name, Label: g.Name, Exists: exists})
 	}
 	for _, u := range bundle.Users {
 		var count int64
@@ -615,6 +675,7 @@ type commitReq struct {
 		Events       []string `json:"events"`
 		Users        []string `json:"users"`
 		ProductLists []string `json:"productLists"`
+		Games        []string `json:"games"`
 	} `json:"selections"`
 }
 
@@ -623,6 +684,7 @@ type commitResp struct {
 	ImportedRecipes      int      `json:"importedRecipes"`
 	ImportedEvents       int      `json:"importedEvents"`
 	ImportedProductLists int      `json:"importedProductLists"`
+	ImportedGames        int      `json:"importedGames"`
 	Skipped              []string `json:"skipped"`
 }
 
@@ -645,6 +707,7 @@ func (s *Server) handleImportCommit(w http.ResponseWriter, r *http.Request) {
 	selEvents := toSet(req.Selections.Events)
 	selUsers := toSet(req.Selections.Users)
 	selProductLists := toSet(req.Selections.ProductLists)
+	selGames := toSet(req.Selections.Games)
 
 	resp := commitResp{Skipped: []string{}}
 	err := s.DB.Transaction(func(tx *gorm.DB) error {
@@ -665,6 +728,16 @@ func (s *Server) handleImportCommit(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 			resp.ImportedRecipes++
+		}
+		// Before the events: their votes refer to games by name.
+		for _, g := range req.Bundle.Games {
+			if !selGames[strings.ToLower(g.Name)] {
+				continue
+			}
+			if err := upsertGame(tx, g, adminID); err != nil {
+				return err
+			}
+			resp.ImportedGames++
 		}
 		for _, ev := range req.Bundle.Events {
 			if !selEvents[strings.ToLower(eventNaturalKey(ev.Name, ev.StartDate))] {
@@ -730,6 +803,30 @@ func findRecipeByName(tx *gorm.DB, name string) (models.Recipe, bool) {
 		return models.Recipe{}, false
 	}
 	return rc, true
+}
+
+func findGameByName(tx *gorm.DB, name string) (models.Game, bool) {
+	var g models.Game
+	if strings.TrimSpace(name) == "" || tx.Where("LOWER(name) = LOWER(?)", strings.TrimSpace(name)).First(&g).Error != nil {
+		return models.Game{}, false
+	}
+	return g, true
+}
+
+// upsertGame creates a catalog game, or replaces the picture of the one that
+// already has this name (its id stays, so existing votes keep pointing at it).
+func upsertGame(tx *gorm.DB, g GameExport, adminID uuid.UUID) error {
+	if strings.TrimSpace(g.Name) == "" {
+		return nil
+	}
+	photoURL := g.PhotoURL
+	if url, ok := createImageFromBase64(tx, g.PhotoData, g.PhotoContentType); ok {
+		photoURL = url
+	}
+	if existing, ok := findGameByName(tx, g.Name); ok {
+		return tx.Model(&existing).Updates(map[string]any{"name": strings.TrimSpace(g.Name), "photo_url": photoURL}).Error
+	}
+	return tx.Create(&models.Game{Name: strings.TrimSpace(g.Name), PhotoURL: photoURL, CreatedBy: adminID}).Error
 }
 
 // createImageFromBase64 recreates an Image row from embedded export data,
@@ -860,6 +957,12 @@ func upsertEvent(tx *gorm.DB, ev EventExport, adminID uuid.UUID) ([]string, erro
 			return nil, err
 		}
 		if err := tx.Where("event_id = ?", existing.ID).Delete(&models.LocationVote{}).Error; err != nil {
+			return nil, err
+		}
+		if err := tx.Where("event_id = ?", existing.ID).Delete(&models.GameVote{}).Error; err != nil {
+			return nil, err
+		}
+		if err := tx.Where("event_id = ?", existing.ID).Delete(&models.GamePick{}).Error; err != nil {
 			return nil, err
 		}
 		if err := tx.Where("event_id = ?", existing.ID).Delete(&models.ShoppingEntry{}).Error; err != nil {
@@ -995,6 +1098,28 @@ func upsertEvent(tx *gorm.DB, ev EventExport, adminID uuid.UUID) ([]string, erro
 			continue
 		}
 		if err := tx.Create(&models.LocationVote{EventID: event.ID, UserID: u.ID, Rank: v.Rank, LocationID: locID}).Error; err != nil {
+			return nil, err
+		}
+	}
+
+	for _, v := range ev.GameVotes {
+		g, okGame := findGameByName(tx, v.GameName)
+		u, okUser := findUserByEmail(tx, v.UserEmail)
+		if !okGame || !okUser || !validGameVote(v.Value) {
+			skipped = append(skipped, fmt.Sprintf("événement %s : vote de %s pour le jeu %s ignoré (jeu ou utilisateur absent)", ev.Name, v.UserEmail, v.GameName))
+			continue
+		}
+		if err := tx.Create(&models.GameVote{EventID: event.ID, UserID: u.ID, GameID: g.ID, Value: v.Value}).Error; err != nil {
+			return nil, err
+		}
+	}
+	for _, name := range ev.GamePicks {
+		g, ok := findGameByName(tx, name)
+		if !ok {
+			skipped = append(skipped, fmt.Sprintf("événement %s : jeu à emporter %s introuvable", ev.Name, name))
+			continue
+		}
+		if err := tx.Create(&models.GamePick{EventID: event.ID, GameID: g.ID}).Error; err != nil {
 			return nil, err
 		}
 	}

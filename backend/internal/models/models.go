@@ -288,21 +288,19 @@ type Game struct {
 	CreatedBy uuid.UUID `gorm:"type:uuid" json:"createdBy"`
 }
 
-// Ways of voting for games. PROTOTYPE: the three coexist so they can be compared
-// on the dev site; only the chosen one is meant to stay.
+// Values of a GameVote, also its points in the group result.
 const (
-	GameVoteLike  = "like"  // value 1
-	GameVoteLevel = "level" // 2 = keen, 1 = why not, -1 = no thanks
-	GameVoteRank  = "rank"  // value = position in the user's ordered list, 1 = favourite
+	GameVoteKeen  = 2
+	GameVoteMaybe = 1
+	GameVoteNo    = -1
 )
 
-// GameVote is a participant's preference for a game at an event.
+// GameVote is a participant's opinion on a game for an event. No row = no opinion.
 type GameVote struct {
 	Base
 	EventID uuid.UUID `gorm:"type:uuid;uniqueIndex:idx_game_vote" json:"eventId"`
 	UserID  uuid.UUID `gorm:"type:uuid;uniqueIndex:idx_game_vote" json:"userId"`
 	GameID  uuid.UUID `gorm:"type:uuid;index;uniqueIndex:idx_game_vote" json:"gameId"`
-	Mode    string    `gorm:"type:varchar(8);not null;uniqueIndex:idx_game_vote" json:"mode"`
 	Value   int       `gorm:"not null" json:"value"`
 }
 

@@ -139,7 +139,6 @@ func (s *Server) Router() http.Handler {
 			r.Patch("/games/{id}", s.handleUpdateGame)
 			r.Delete("/games/{id}", s.handleDeleteGame)
 			r.Get("/events/{eventID}/games", s.handleListEventGames)
-			r.Put("/events/{eventID}/games/ranking", s.handleSetGameRanking)
 			r.Put("/events/{eventID}/games/{gameID}/vote", s.handleSetGameVote)
 
 			// Recipes (library).

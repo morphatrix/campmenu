@@ -4,7 +4,7 @@ import { Download, Upload } from 'lucide-react'
 import { api } from '../../lib/api'
 import { isCocktail } from '../../lib/types'
 import type {
-  Event, ImportCommitResult, ImportPreview, PreviewItem, ProductList, Recipe, SiteConfig, TransferBundle, User,
+  Event, Game, ImportCommitResult, ImportPreview, PreviewItem, ProductList, Recipe, SiteConfig, TransferBundle, User,
 } from '../../lib/types'
 
 type Mode = 'export' | 'import'
@@ -75,6 +75,8 @@ function ExportPanel() {
   const [events, setEvents] = useState<Event[]>([])
   const [users, setUsers] = useState<User[]>([])
   const [productLists, setProductLists] = useState<ProductList[]>([])
+  const [games, setGames] = useState<Game[]>([])
+  const [selGameIds, setSelGameIds] = useState<Set<string>>(new Set())
   const [selRecipeIds, setSelRecipeIds] = useState<Set<string>>(new Set())
   const [selCocktailIds, setSelCocktailIds] = useState<Set<string>>(new Set())
   const [selEventIds, setSelEventIds] = useState<Set<string>>(new Set())
@@ -90,6 +92,7 @@ function ExportPanel() {
     api.get<Event[]>('/events').then(setEvents)
     api.get<User[]>('/users').then(setUsers)
     api.get<ProductList[]>('/product-lists').then(setProductLists)
+    api.get<Game[]>('/games').then(setGames)
   }, [])
 
   const plainRecipes = recipes.filter((r) => !isCocktail(r))
@@ -102,7 +105,7 @@ function ExportPanel() {
     try {
       const recipeIds = [...selRecipeIds, ...selCocktailIds]
       const bundle = await api.post<TransferBundle>('/export', {
-        recipeIds, eventIds: [...selEventIds], userIds: [...selUserIds], productListIds: [...selProductListIds],
+        recipeIds, eventIds: [...selEventIds], userIds: [...selUserIds], productListIds: [...selProductListIds], gameIds: [...selGameIds],
       })
       const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' })
       setExportSize(blob.size)
@@ -146,6 +149,11 @@ function ExportPanel() {
           label={t('admin.transferLists')} items={productLists.map((l) => ({ id: l.id, label: l.name }))}
           selected={selProductListIds} onToggle={(id) => setSelProductListIds((s) => toggle(s, id))}
           onSelectAll={(all) => setSelProductListIds(all ? new Set(productLists.map((l) => l.id)) : new Set())}
+        />
+        <CheckList
+          label={t('nav.games')} items={games.map((g) => ({ id: g.id, label: g.name }))}
+          selected={selGameIds} onToggle={(id) => setSelGameIds((s) => toggle(s, id))}
+          onSelectAll={(all) => setSelGameIds(all ? new Set(games.map((g) => g.id)) : new Set())}
         />
       </div>
       <button className="btn-primary" onClick={doExport} disabled={exporting}>
@@ -204,6 +212,7 @@ function ImportPanel() {
   const [selEventKeys, setSelEventKeys] = useState<Set<string>>(new Set())
   const [selUserKeys, setSelUserKeys] = useState<Set<string>>(new Set())
   const [selProductListKeys, setSelProductListKeys] = useState<Set<string>>(new Set())
+  const [selGameKeys, setSelGameKeys] = useState<Set<string>>(new Set())
   const [committing, setCommitting] = useState(false)
   const [previewing, setPreviewing] = useState(false)
   const [error, setError] = useState('')
@@ -228,11 +237,12 @@ function ImportPanel() {
       const parsed = JSON.parse(await file.text()) as TransferBundle
       setBundle(parsed)
       const p = await api.post<ImportPreview>('/import/preview', parsed)
-      setPreview({ recipes: p.recipes ?? [], events: p.events ?? [], users: p.users ?? [], productLists: p.productLists ?? [] })
+      setPreview({ recipes: p.recipes ?? [], events: p.events ?? [], users: p.users ?? [], productLists: p.productLists ?? [], games: p.games ?? [] })
       setSelRecipeKeys(new Set((p.recipes ?? []).filter((i) => !i.exists).map((i) => i.key)))
       setSelEventKeys(new Set((p.events ?? []).filter((i) => !i.exists).map((i) => i.key)))
       setSelUserKeys(new Set((p.users ?? []).filter((i) => !i.exists).map((i) => i.key)))
       setSelProductListKeys(new Set((p.productLists ?? []).filter((i) => !i.exists).map((i) => i.key)))
+      setSelGameKeys(new Set((p.games ?? []).filter((i) => !i.exists).map((i) => i.key)))
     } catch (err: any) {
       setBundle(null)
       setError(err?.message ?? t('admin.transferFailed'))
@@ -250,7 +260,7 @@ function ImportPanel() {
         bundle,
         selections: {
           recipes: [...selRecipeKeys], events: [...selEventKeys], users: [...selUserKeys],
-          productLists: [...selProductListKeys],
+          productLists: [...selProductListKeys], games: [...selGameKeys],
         },
       })
       setResult(res)
@@ -300,6 +310,11 @@ function ImportPanel() {
             selected={selProductListKeys} onToggle={(k) => setSelProductListKeys((s) => toggle(s, k))}
             onSelectAllConflicts={() => setSelProductListKeys((s) => new Set([...s, ...preview.productLists.filter((i) => i.exists).map((i) => i.key)]))}
           />
+          <PreviewList
+            label={t('nav.games')} items={preview.games}
+            selected={selGameKeys} onToggle={(k) => setSelGameKeys((s) => toggle(s, k))}
+            onSelectAllConflicts={() => setSelGameKeys((s) => new Set([...s, ...preview.games.filter((i) => i.exists).map((i) => i.key)]))}
+          />
         </div>
       )}
 
@@ -314,7 +329,7 @@ function ImportPanel() {
           <p className="font-semibold text-success">
             {t('admin.transferResult', {
               users: result.importedUsers, recipes: result.importedRecipes, events: result.importedEvents,
-              lists: result.importedProductLists,
+              lists: result.importedProductLists, games: result.importedGames,
             })}
           </p>
           {result.skipped.length > 0 && (

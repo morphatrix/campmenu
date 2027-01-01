@@ -8,7 +8,7 @@ versioning follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
-- Games: permanent catalog (title + picture, "Jeux" page) and a "Jeux" event tab where participants give their preferences. Prototype: three ways of voting side by side, one to be kept.
+- Games: permanent catalog (title + picture, "Jeux" page) and a "Jeux" event tab where each participant answers keen / why not / no thanks; the group result ranks the games and organizers mark the ones to take along. Included in the admin export/import.
 
 ### Security
 - IBANs are encrypted at rest (AES-GCM, `SETTINGS_ENC_KEY`), transparently decrypted by the backend; existing plaintext IBANs are encrypted at startup. Without the key they stay in plaintext as before.
